@@ -9,6 +9,34 @@ Steren/Intercompras.
 > azimut** (donde una brújula falla) y el **BNO055 por gravedad para la
 > altura**. Es el mejor equilibrio precisión/costo/dificultad.
 
+## Compra en dos pasos (plan celular-primero)
+
+Vamos a usarlo con el **celular**, no con la laptop, así que **el GPS NO hace
+falta**: el celular da la hora y el lugar. Y no compres todo de golpe:
+
+**Paso 1 — lo mínimo para tener algo funcionando (~$410 – 800 MXN):**
+
+| Pieza | Precio aprox. (MXN) |
+|---|---|
+| ESP32 DevKit 38 pines (con shield de expansión) | $188 – 218 |
+| BNO055 | $160 (clon) – 550 (bueno) |
+| Cables dupont (si no tienes) | $60 |
+
+Con solo eso corres la **Etapa 1** (ver altura/azimut en el celular) y la
+**Etapa 2** (apuntar a estrellas en modo brújula, ~1–3° de azimut). Cero riesgo
+eléctrico, cero mecánica. Si con esa precisión te alcanza, ya terminaste barato.
+
+**Paso 2 — solo si quieres el salto a <0.5° (encoder híbrido):**
+
+| Pieza | Precio aprox. (MXN) |
+|---|---|
+| Encoder LPD3806-600BM | $349 |
+| Convertidor de nivel lógico 5 V↔3.3 V | $40 |
+| Resistencias 4.7 kΩ (kit) | $50 |
+| Transmisión (engrane impreso 3D = $0, o kit GT2) | $0 – 180 |
+| Caja + abrazaderas + tornillería M3 | $150 |
+| Power bank USB 5 V (para alimentar el ESP32 en el campo, si no tienes) | $0 – 300 |
+
 ## Componentes principales
 
 | Pieza | Cant. | Para qué | Precio aprox. (MXN) | Dónde |
@@ -31,7 +59,7 @@ Steren/Intercompras.
 
 | Pieza | Para qué | Precio aprox. (MXN) | Nota |
 |---|---|---|---|
-| **GPS NEO-6M** con antena | Hora y lugar sin celular ni internet | **$120 – 190** · [UNIT](https://uelectronics.com/producto/mdulo-gps-neo6m-v2/), [MercadoLibre](https://listado.mercadolibre.com.mx/neo-6m) | **No hace falta** si usas la hora y el lugar de la laptop |
+| **GPS NEO-6M** con antena | Hora y lugar sin celular ni internet | **$120 – 190** · [UNIT](https://uelectronics.com/producto/mdulo-gps-neo6m-v2/), [MercadoLibre](https://listado.mercadolibre.com.mx/neo-6m) | **No lo compres:** en el plan celular, el teléfono da la hora y el lugar |
 | Convertidor de nivel lógico 5 V↔3.3 V | Proteger el ESP32 si el encoder saca 5 V | $30 – 60 | Ver nota de seguridad abajo |
 
 ## Alternativas más baratas (si quieres ahorrar)
