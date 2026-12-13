@@ -11,7 +11,9 @@ en hardware**.
 | Archivo | Para qué |
 |---|---|
 | `push_to.py` | Núcleo: posición de objetos (astropy), calibración Kabsch, cero de altura, guía en vivo, parser seguro del ESP32, simulador y CLI. |
+| `modelo_errores.py` | Modelo tipo TPOINT que aprende los defectos de la montura: ridge con penalización selectiva, validación cruzada LOO en forma cerrada, ponderación por cos²(altura). |
 | `test_push_to.py` | Pruebas de la matemática y de la validación de entradas. |
+| `test_modelo_errores.py` | Pruebas del modelo de errores con defectos sintéticos conocidos. |
 | `config.example.json` | Plantilla de tu lugar (lat/lon/altura). |
 | `requirements.txt` | Dependencias (astropy, numpy, pyserial, pytest). |
 
@@ -78,9 +80,25 @@ push-to> donde                     # a qué cielo apunta el tubo ahora
 - Escritura **atómica** de la calibración (archivo temporal + `os.replace`).
 - Sin claves en el código.
 
+## El modelo de errores (parte de IA, sin hardware)
+
+Después de la calibración de Kabsch quedan errores pequeños que dependen de
+hacia dónde apuntas (colimación, no perpendicularidad de ejes, flexión del
+tubo, engrane excéntrico). `modelo_errores.py` los aprende con una regresión
+lineal de términos físicos (IA, IE, CA, NPAE, TF) más armónicos:
+
+```bash
+python modelo_errores.py          # demo con defectos sintéticos
+```
+
+En la prueba con 40 puntos (engrane excéntrico de 0.2° y 0.02° de ruido),
+recupera IE y TF con error < 0.05° y deja un error final de apuntado < 0.05°.
+Es un buen punto de partida para un proyecto de maestría: comparar esta
+regresión "de caja blanca" contra un proceso gaussiano o gradient boosting
+sobre los mismos datos y la misma validación cruzada.
+
 ## Lo que falta (próximas fases)
 
-- `modelo_errores.py` — regresión tipo TPOINT con ridge y validación cruzada.
 - `plate_solve.py` — reconocimiento del cielo por foto (astrometry.net / ASTAP).
 - `firmware/push_to_esp32/push_to_esp32.ino` — firmware del ESP32.
 - Lista de piezas y guía de armado por etapas.
