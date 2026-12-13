@@ -15,6 +15,8 @@ en hardware**.
 | `test_push_to.py` | Pruebas de la matemática y de la validación de entradas. |
 | `test_modelo_errores.py` | Pruebas del modelo de errores con defectos sintéticos conocidos. |
 | `HARDWARE.md` | Lista de compras (opción C) con precios de México y presupuesto. |
+| `web/index.html` | Página del celular (altura/azimut en vivo). Ábrela en el navegador para ver la interfaz; cae a simulación sin hardware. |
+| `firmware/push_to_esp32/` | Firmware Etapa 1: el ESP32 crea su WiFi y sirve esa página. Ver `firmware/README.md`. |
 | `config.example.json` | Plantilla de tu lugar (lat/lon/altura). |
 | `requirements.txt` | Dependencias (astropy, numpy, pyserial, pytest). |
 
@@ -98,8 +100,24 @@ Es un buen punto de partida para un proyecto de maestría: comparar esta
 regresión "de caja blanca" contra un proceso gaussiano o gradient boosting
 sobre los mismos datos y la misma validación cruzada.
 
+## Arquitectura: celular primero
+
+El objetivo es usarlo en el campo **solo con el celular**, sin laptop y sin
+internet. El ESP32 crea su propia red WiFi y sirve la página; el celular aporta
+la hora y el lugar. Esto se construye por etapas:
+
+- **Etapa 1 (lista):** el ESP32 sirve una página con la altura/azimut en vivo.
+  Prueba sensor + WiFi + celular. Firmware en `firmware/`.
+- **Etapa 2 (pendiente):** portar el cálculo de posiciones (estrellas) de Python
+  a C para que el ESP32 calcule el "ir a" sin laptop.
+- **Etapa 3 (pendiente):** Luna, planetas y calibración de dos estrellas en C.
+
+El núcleo en Python (`push_to.py`, `modelo_errores.py`) sigue siendo la
+referencia validada de la que se porta la matemática.
+
 ## Lo que falta (próximas fases)
 
+- Etapas 2 y 3 del firmware (astronomía en C sobre el ESP32).
 - `plate_solve.py` — reconocimiento del cielo por foto (astrometry.net / ASTAP).
 - `firmware/push_to_esp32/push_to_esp32.ino` — firmware del ESP32.
 - Lista de piezas y guía de armado por etapas.
