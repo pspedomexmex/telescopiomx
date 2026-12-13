@@ -14,6 +14,7 @@ en hardware**.
 | `modelo_errores.py` | Modelo tipo TPOINT que aprende los defectos de la montura: ridge con penalización selectiva, validación cruzada LOO en forma cerrada, ponderación por cos²(altura). |
 | `test_push_to.py` | Pruebas de la matemática y de la validación de entradas. |
 | `test_modelo_errores.py` | Pruebas del modelo de errores con defectos sintéticos conocidos. |
+| `HARDWARE.md` | Lista de compras (opción C) con precios de México y presupuesto. |
 | `config.example.json` | Plantilla de tu lugar (lat/lon/altura). |
 | `requirements.txt` | Dependencias (astropy, numpy, pyserial, pytest). |
 
