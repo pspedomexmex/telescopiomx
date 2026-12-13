@@ -1,21 +1,15 @@
 /*
- * push_to_esp32.ino — Firmware ETAPA 1 (celular por WiFi, sin laptop).
+ * push_to_esp32.ino — Firmware ETAPA 1 con BNO055 (celular por WiFi).
  *
- * Qué hace:
- *   - Lee el BNO055: altura por gravedad y azimut por brújula (modo 2).
- *   - Crea su propia red WiFi WPA2 (no necesita internet).
- *   - Sirve una página web al celular con la altura/azimut en vivo, y un
- *     endpoint /datos (JSON) que la página consulta 5 veces por segundo.
+ * Alternativa al firmware del MPU-6050: el BNO055 sí trae brújula, así que
+ * muestra ALTURA (por gravedad) y AZIMUT (magnético) desde el inicio, sin
+ * encoder. El azimut en este modo es tosco (1-3°); la precisión fina llega
+ * después con el encoder.
  *
- * Seguridad:
- *   - La red SOLO sirve datos: no acepta comandos por WiFi (solo lectura).
- *   - WPA2, un cliente a la vez, clave de 12+ caracteres en secrets.h (fuera de git).
- *
- * Librerías (Gestor de Tarjetas: "ESP32 Dev Module"):
- *   - Adafruit BNO055  +  Adafruit Unified Sensor
+ * Seguridad: la red SOLO sirve datos (lectura), un cliente, clave en secrets.h.
+ * Librerías: Adafruit BNO055  +  Adafruit Unified Sensor.
  *
  * NOTA: PAGINA_HTML se genera desde web/index.html con build_firmware.py.
- *       No la edites a mano aquí; edita el HTML y vuelve a generar.
  */
 #include <WiFi.h>
 #include <WebServer.h>
@@ -24,15 +18,11 @@
 #include <Adafruit_BNO055.h>
 #include "secrets.h"   // define AP_SSID y AP_PASS (NO se sube a git)
 
-// Orientación del BNO055: su eje X paralelo al tubo, apuntando al objetivo.
-// Si al levantar el tubo la altura BAJA, cambia esto a true.
 static const bool INVERTIR_IMU_ALT = false;
-static const uint32_t PERIODO_MS = 100;   // 10 lecturas de sensor por segundo
+static const uint32_t PERIODO_MS = 100;
 
 Adafruit_BNO055 bno(55, 0x28, &Wire);
 WebServer server(80);
-
-// Última lectura (la sirve /datos).
 static float g_az = 0.0f, g_alt = 0.0f;
 static int   g_cm = -1;
 
@@ -44,11 +34,13 @@ static const char PAGINA_HTML[] PROGMEM = R"PAGINA(
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Telescopio push-to</title>
 <!--
-  Etapa 1: muestra la ALTURA y el AZIMUT en vivo que reporta el ESP32.
+  Etapa 1: muestra la ALTURA (y el AZIMUT, si el sensor lo da) en vivo.
   - En el telescopio: la página se sirve desde el ESP32 y lee /datos por WiFi.
   - Abierta sola (sin ESP32): cae a MODO SIMULACIÓN para que veas la interfaz.
-  Tema rojo sobre negro: conserva la visión nocturna en el campo.
-  Sin librerías externas: funciona 100% offline, servida desde el ESP32.
+  La página se adapta al sensor:
+    * MPU-6050 (az_ok:false)  -> solo altura; el azimut dice "espera encoder".
+    * BNO055   (manda azimut) -> muestra azimut, brújula y dial.
+  Tema rojo sobre negro: conserva la visión nocturna. Sin librerías externas.
 -->
 <style>
   :root { --rojo:#ff3b30; --rojo-tenue:#a11; --fondo:#000; }
@@ -69,12 +61,15 @@ static const char PAGINA_HTML[] PROGMEM = R"PAGINA(
   .valor { font-size:clamp(56px,22vw,120px); font-weight:300; line-height:1;
     font-variant-numeric:tabular-nums; margin-top:4px; }
   .valor small { font-size:.4em; opacity:.7; }
-  .cardinal { font-size:20px; letter-spacing:.2em; opacity:.85; margin-top:2px; }
-  .dial { display:flex; justify-content:center; margin-top:6px; }
+  .cardinal { font-size:18px; letter-spacing:.12em; opacity:.85; margin-top:2px; }
+  .dial { display:flex; justify-content:center; margin-top:6px; transition:opacity .3s; }
+  .dial.apagado { opacity:.18; }
+  .oculto { display:none; }
+  #card.espera { font-size:26px; letter-spacing:.06em; opacity:.8; margin-top:10px; }
   svg { display:block; }
   .aguja { transform-origin:100px 100px; transition:transform .15s linear; }
   footer { border-top:1px solid var(--rojo-tenue); padding-top:10px; font-size:12px;
-    display:flex; justify-content:space-between; opacity:.85; }
+    display:flex; justify-content:space-between; align-items:center; opacity:.9; }
   .pill { border:1px solid var(--rojo-tenue); border-radius:999px; padding:3px 10px; font-size:11px; }
   .ok { color:#39d353; border-color:#1a5; }
   .warn { color:#ffb000; border-color:#a70; }
@@ -87,10 +82,9 @@ static const char PAGINA_HTML[] PROGMEM = R"PAGINA(
   </header>
 
   <main>
-    <div class="dial">
+    <div class="dial" id="dial">
       <svg width="200" height="200" viewBox="0 0 200 200" aria-hidden="true">
         <circle cx="100" cy="100" r="92" fill="none" stroke="#511" stroke-width="2"/>
-        <!-- marcas cardinales -->
         <text x="100" y="22" fill="#a11" font-size="13" text-anchor="middle">N</text>
         <text x="182" y="105" fill="#a11" font-size="13" text-anchor="middle">E</text>
         <text x="100" y="192" fill="#a11" font-size="13" text-anchor="middle">S</text>
@@ -105,7 +99,7 @@ static const char PAGINA_HTML[] PROGMEM = R"PAGINA(
 
     <div class="lectura">
       <div class="etiqueta">Azimut</div>
-      <div class="valor"><span id="az">—</span><small>°</small></div>
+      <div class="valor" id="azValor"><span id="az">—</span><small>°</small></div>
       <div class="cardinal" id="card">—</div>
     </div>
 
@@ -116,35 +110,49 @@ static const char PAGINA_HTML[] PROGMEM = R"PAGINA(
   </main>
 
   <footer>
-    <span>Brújula: <span id="cal" class="pill warn">—</span></span>
+    <span id="infoIzq">—</span>
     <span id="hz">— Hz</span>
   </footer>
 
 <script>
 "use strict";
-// --------- utilidades ---------
 const $ = id => document.getElementById(id);
 const CARD = ["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSO","SO","OSO","O","ONO","NO","NNO"];
 function cardinal(az){ return CARD[Math.round(((az%360)+360)%360 / 22.5) % 16]; }
 
-// --------- simulación (cuando se abre la página sin ESP32) ---------
-let simAz = 47, simAlt = 29, t0 = Date.now();
+// --------- simulación: refleja el hardware actual (MPU-6050, sin azimut) ---------
+let simAlt = 29, t0 = Date.now();
 function datosSimulados(){
   const t = (Date.now()-t0)/1000;
-  return { az:((simAz + 18*Math.sin(t/6))%360+360)%360,
-           alt: Math.max(0, simAlt + 10*Math.sin(t/9)),
-           cm: 3, modo:2 };
+  return { alt: Math.max(0, simAlt + 20*Math.sin(t/7)), az_ok:false, modo:1 };
 }
 
 // --------- pintar en pantalla ---------
 function pintar(d){
-  $("az").textContent  = d.az.toFixed(1);
-  $("alt").textContent = d.alt.toFixed(1);
-  $("card").textContent = cardinal(d.az);
-  $("aguja").setAttribute("transform", `rotate(${d.az} 100 100)`);
-  const cal = $("cal");
-  if (d.cm >= 3){ cal.textContent="lista"; cal.className="pill ok"; }
-  else { cal.textContent="calibrando "+d.cm+"/3"; cal.className="pill warn"; }
+  $("alt").textContent = (typeof d.alt==="number") ? d.alt.toFixed(1) : "—";
+  // ¿hay azimut? (BNO055 lo manda; MPU-6050 pone az_ok:false)
+  const azOk = (d.az_ok !== false) && (typeof d.az === "number");
+  if (azOk){
+    $("azValor").classList.remove("oculto");
+    $("card").classList.remove("espera");
+    $("az").textContent  = d.az.toFixed(1);
+    $("card").textContent = cardinal(d.az);
+    $("aguja").setAttribute("transform", `rotate(${d.az} 100 100)`);
+    $("dial").classList.remove("apagado");
+    if (typeof d.cm === "number"){
+      $("infoIzq").innerHTML = d.cm>=3
+        ? '<span class="pill ok">brújula lista</span>'
+        : '<span class="pill warn">brújula '+d.cm+'/3</span>';
+    } else {
+      $("infoIzq").innerHTML = '<span class="pill ok">azimut ok</span>';
+    }
+  } else {
+    $("azValor").classList.add("oculto");     // oculta el "—°" grande
+    $("card").textContent = "espera encoder";
+    $("card").classList.add("espera");
+    $("dial").classList.add("apagado");
+    $("infoIzq").innerHTML = '<span class="pill warn">solo altura · falta encoder</span>';
+  }
 }
 
 // --------- bucle: intenta leer el ESP32; si falla, simula ---------
@@ -170,7 +178,6 @@ async function tick(){
   }
   if (d) pintar(d);
 
-  // contador de refrescos por segundo
   marcas++;
   if (Date.now()-ultimoHz >= 1000){
     $("hz").textContent = marcas + " Hz";
@@ -185,25 +192,17 @@ tick();
 )PAGINA";
 
 void leerSensor() {
-  // Altura a partir de la gravedad: no tiene deriva y no necesita "cero".
   imu::Vector<3> g = bno.getVector(Adafruit_BNO055::VECTOR_GRAVITY);
   float alt = degrees(atan2(g.x(), sqrt(g.y() * g.y() + g.z() * g.z())));
   if (INVERTIR_IMU_ALT) alt = -alt;
 
-  // Azimut magnético (0-360). La calibración de la brújula se hace moviendo
-  // el tubo en forma de ocho hasta que "cm" llegue a 3.
   sensors_event_t e;
   bno.getEvent(&e, Adafruit_BNO055::VECTOR_EULER);
   float az = e.orientation.x;
 
   uint8_t sys, gyr, acc, mag;
   bno.getCalibration(&sys, &gyr, &acc, &mag);
-
   g_az = az; g_alt = alt; g_cm = mag;
-}
-
-void manejarRaiz() {
-  server.send_P(200, "text/html; charset=utf-8", PAGINA_HTML);
 }
 
 void manejarDatos() {
@@ -217,23 +216,16 @@ void manejarDatos() {
     server.send(500, "application/json", "{\"error\":\"buffer\"}");
 }
 
-void setup() {
-  Serial.begin(115200);
-  delay(200);
+void manejarRaiz() {
+  server.send_P(200, "text/html; charset=utf-8", PAGINA_HTML);
+}
 
-  Wire.begin(21, 22);                      // SDA 21, SCL 22
-  if (!bno.begin()) {
-    Serial.println("ERROR: BNO055 no encontrado (revisa el cableado I2C).");
-    while (true) delay(1000);
-  }
-  bno.setExtCrystalUse(true);
-
+void arrancarRed() {
   // La clave no vive en el código: viene de secrets.h. Exigimos 12+ caracteres.
   if (strlen(AP_PASS) < 12) {
     Serial.println("ERROR: AP_PASS muy corta (mínimo 12). Edita secrets.h");
     while (true) delay(1000);
   }
-
   WiFi.mode(WIFI_AP);
   WiFi.softAP(AP_SSID, AP_PASS, 6, 0, 1);  // canal 6, visible, 1 cliente máximo
   Serial.print("Red WiFi \""); Serial.print(AP_SSID);
@@ -245,6 +237,20 @@ void setup() {
   server.onNotFound([]() { server.send(404, "text/plain", "no existe"); });
   server.begin();
   Serial.println("Servidor listo.");
+}
+
+void setup() {
+  Serial.begin(115200);
+  delay(200);
+
+  Wire.begin(21, 22);
+  if (!bno.begin()) {
+    Serial.println("ERROR: BNO055 no encontrado (revisa el cableado I2C).");
+    while (true) delay(1000);
+  }
+  bno.setExtCrystalUse(true);
+
+  arrancarRed();
 }
 
 void loop() {

@@ -1,61 +1,69 @@
 # Firmware ESP32 — Etapa 1 (celular por WiFi, sin laptop)
 
-Esta etapa prueba toda la cadena **sensor → WiFi → celular** con el mínimo de
-hardware (**ESP32 + BNO055**), sin encoder y sin riesgo eléctrico. El ESP32 crea
-su propia red WiFi y sirve una página que muestra la **altura y el azimut en
-vivo**. No necesita internet.
+El ESP32 crea su propia red WiFi y sirve una página que muestra la orientación
+del tubo **en vivo** en el celular. No necesita internet. La página es la misma
+que puedes abrir hoy en el navegador ([`web/index.html`](../web/index.html)) y
+se incrusta en el firmware con `python firmware/build_firmware.py`
+(no edites el `.ino` a mano; edita el HTML y vuelve a generar).
 
-> La página es la misma que puedes abrir hoy en el navegador:
-> [`web/index.html`](../web/index.html). Se incrusta en el firmware con
-> `python firmware/build_firmware.py` (no edites el `.ino` a mano).
+## Elige tu firmware según el sensor
 
-## Qué necesitas en la laptop (solo para cargar el firmware, una vez)
+| Carpeta | Sensor | Qué muestra |
+|---|---|---|
+| **`push_to_esp32_mpu6050/`** | **MPU-6050 (GY-521)** | **Altura** en vivo. El azimut dice "espera encoder" (el MPU-6050 no tiene brújula; el azimut llega con el encoder). |
+| `push_to_esp32/` | BNO055 | Altura **y** azimut (brújula). Alternativa si usas ese sensor. |
 
-Cargar el programa al ESP32 se hace una vez por USB. Después ya es solo-celular.
-
-1. **Arduino IDE** (o arduino-cli).
-2. **Soporte para ESP32**: en Preferencias añade la URL de tarjetas
-   `https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json`,
-   luego en el Gestor de Tarjetas instala **esp32 (Espressif)**.
-3. **Driver USB CH340** (estas placas lo usan) para que aparezca el puerto COM.
-4. Librerías (Gestor de Librerías): **Adafruit BNO055** y **Adafruit Unified Sensor**.
+> Si compraste el **MPU-6050**, usa la carpeta `push_to_esp32_mpu6050/`.
 
 ## Cableado (I2C, 4 cables, 3.3 V — sin riesgo)
 
-| BNO055 | ESP32 |
+| Sensor | ESP32 |
 |---|---|
-| VIN | 3V3 |
+| VCC | 3V3 |
 | GND | GND |
 | SDA | GPIO 21 |
 | SCL | GPIO 22 |
 
+El MPU-6050 usa la dirección I2C **0x68**. Si al arrancar el Monitor Serie dice
+que no respondió, cambia `MPU_ADDR` a **0x69** en el `.ino` (algunos módulos
+traen el pin AD0 en alto).
+
+## Qué necesitas en la laptop (solo para cargar, una vez)
+
+1. **Arduino IDE** (o arduino-cli).
+2. **Soporte ESP32**: en Preferencias añade la URL de tarjetas
+   `https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json`
+   y en el Gestor de Tarjetas instala **esp32 (Espressif)**.
+3. **Driver USB CH340** para que aparezca el puerto COM.
+4. Librerías:
+   - **MPU-6050:** ninguna extra (se lee por registros con `Wire`).
+   - **BNO055:** *Adafruit BNO055* + *Adafruit Unified Sensor*.
+
 ## Cargar
 
-1. Copia `secrets.example.h` como **`secrets.h`** y cambia la clave
-   (mínimo 12 caracteres). `secrets.h` no se sube a git.
-2. Si editaste la página, regénera el `.ino`:
-   `python firmware/build_firmware.py`
-3. Abre `push_to_esp32/push_to_esp32.ino` en Arduino IDE.
-4. Placa: **ESP32 Dev Module**. Selecciona el puerto COM del ESP32.
-5. Sube (Upload). Abre el **Monitor Serie a 115200**: debe decir la IP
+1. En la carpeta de tu firmware, copia `secrets.example.h` como **`secrets.h`**
+   y cambia la clave (mínimo 12 caracteres). `secrets.h` no se sube a git.
+2. Si editaste la página, regenera: `python firmware/build_firmware.py`
+3. Abre el `.ino` de tu carpeta en Arduino IDE.
+4. Placa: **ESP32 Dev Module**. Selecciona el puerto COM.
+5. Sube (Upload) y abre el **Monitor Serie a 115200**: dirá la IP
    (normalmente `192.168.4.1`).
 
 ## Primera prueba desde el celular
 
-1. En el celular, entra a Ajustes → WiFi y conéctate a la red **`telescopio`**
-   (o el nombre que pusiste), con tu clave.
+1. Conéctate por WiFi a la red **`telescopio`** (o el nombre que pusiste) con tu clave.
 2. Abre el navegador en **`http://192.168.4.1`**.
-3. Mueve el sensor: la **altura** cambia al inclinarlo; el **azimut** al girarlo.
-4. Para calibrar la brújula, mueve el tubo en forma de **ocho** unos segundos
-   hasta que el indicador "Brújula" diga **lista** (cm llega a 3).
+3. Inclina el sensor: la **altura** cambia. (Con MPU-6050 el azimut queda en
+   "espera encoder"; es lo esperado hasta tener el encoder.)
+4. Ajuste: si al levantar el tubo la altura **baja**, cambia `INVERTIR_ALT` a
+   `true` en el `.ino`.
 
-> **Si Android se queja de que la red "no tiene internet"** y quiere
-> desconectarse: entra a esa red y elige "mantener conexión" / desactiva
-> "cambiar a datos móviles automáticamente". En el campo no necesitas internet.
+> **Si Android dice que la red "no tiene internet"** y quiere desconectarse:
+> entra a esa red y elige "mantener conexión" / desactiva el cambio automático a
+> datos móviles. En el campo no necesitas internet.
 
-## Lo que esta etapa NO hace todavía
+## Qué sigue
 
-No calcula dónde están las estrellas ni te guía a un objeto: solo muestra hacia
-dónde apunta el tubo. Eso llega en la **Etapa 2** (cálculo de posiciones en C +
-"ir a" en la página). Esta etapa existe para confirmar que el sensor, el WiFi y
-el celular funcionan juntos antes de seguir.
+Esta etapa solo **muestra** la orientación; no calcula estrellas ni guía. Eso es
+la **Etapa 2**: portar a C el cálculo de posiciones y el "ir a" en la página.
+Con el MPU-6050, la Etapa 2 ya necesita el encoder para el azimut.

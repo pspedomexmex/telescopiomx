@@ -5,11 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Telescopio push-to</title>
 <!--
-  Etapa 1: muestra la ALTURA y el AZIMUT en vivo que reporta el ESP32.
+  Etapa 1: muestra la ALTURA (y el AZIMUT, si el sensor lo da) en vivo.
   - En el telescopio: la página se sirve desde el ESP32 y lee /datos por WiFi.
   - Abierta sola (sin ESP32): cae a MODO SIMULACIÓN para que veas la interfaz.
-  Tema rojo sobre negro: conserva la visión nocturna en el campo.
-  Sin librerías externas: funciona 100% offline, servida desde el ESP32.
+  La página se adapta al sensor:
+    * MPU-6050 (az_ok:false)  -> solo altura; el azimut dice "espera encoder".
+    * BNO055   (manda azimut) -> muestra azimut, brújula y dial.
+  Tema rojo sobre negro: conserva la visión nocturna. Sin librerías externas.
 -->
 <style>
   :root { --rojo:#ff3b30; --rojo-tenue:#a11; --fondo:#000; }
@@ -30,12 +32,15 @@
   .valor { font-size:clamp(56px,22vw,120px); font-weight:300; line-height:1;
     font-variant-numeric:tabular-nums; margin-top:4px; }
   .valor small { font-size:.4em; opacity:.7; }
-  .cardinal { font-size:20px; letter-spacing:.2em; opacity:.85; margin-top:2px; }
-  .dial { display:flex; justify-content:center; margin-top:6px; }
+  .cardinal { font-size:18px; letter-spacing:.12em; opacity:.85; margin-top:2px; }
+  .dial { display:flex; justify-content:center; margin-top:6px; transition:opacity .3s; }
+  .dial.apagado { opacity:.18; }
+  .oculto { display:none; }
+  #card.espera { font-size:26px; letter-spacing:.06em; opacity:.8; margin-top:10px; }
   svg { display:block; }
   .aguja { transform-origin:100px 100px; transition:transform .15s linear; }
   footer { border-top:1px solid var(--rojo-tenue); padding-top:10px; font-size:12px;
-    display:flex; justify-content:space-between; opacity:.85; }
+    display:flex; justify-content:space-between; align-items:center; opacity:.9; }
   .pill { border:1px solid var(--rojo-tenue); border-radius:999px; padding:3px 10px; font-size:11px; }
   .ok { color:#39d353; border-color:#1a5; }
   .warn { color:#ffb000; border-color:#a70; }
@@ -48,10 +53,9 @@
   </header>
 
   <main>
-    <div class="dial">
+    <div class="dial" id="dial">
       <svg width="200" height="200" viewBox="0 0 200 200" aria-hidden="true">
         <circle cx="100" cy="100" r="92" fill="none" stroke="#511" stroke-width="2"/>
-        <!-- marcas cardinales -->
         <text x="100" y="22" fill="#a11" font-size="13" text-anchor="middle">N</text>
         <text x="182" y="105" fill="#a11" font-size="13" text-anchor="middle">E</text>
         <text x="100" y="192" fill="#a11" font-size="13" text-anchor="middle">S</text>
@@ -66,7 +70,7 @@
 
     <div class="lectura">
       <div class="etiqueta">Azimut</div>
-      <div class="valor"><span id="az">—</span><small>°</small></div>
+      <div class="valor" id="azValor"><span id="az">—</span><small>°</small></div>
       <div class="cardinal" id="card">—</div>
     </div>
 
@@ -77,35 +81,49 @@
   </main>
 
   <footer>
-    <span>Brújula: <span id="cal" class="pill warn">—</span></span>
+    <span id="infoIzq">—</span>
     <span id="hz">— Hz</span>
   </footer>
 
 <script>
 "use strict";
-// --------- utilidades ---------
 const $ = id => document.getElementById(id);
 const CARD = ["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSO","SO","OSO","O","ONO","NO","NNO"];
 function cardinal(az){ return CARD[Math.round(((az%360)+360)%360 / 22.5) % 16]; }
 
-// --------- simulación (cuando se abre la página sin ESP32) ---------
-let simAz = 47, simAlt = 29, t0 = Date.now();
+// --------- simulación: refleja el hardware actual (MPU-6050, sin azimut) ---------
+let simAlt = 29, t0 = Date.now();
 function datosSimulados(){
   const t = (Date.now()-t0)/1000;
-  return { az:((simAz + 18*Math.sin(t/6))%360+360)%360,
-           alt: Math.max(0, simAlt + 10*Math.sin(t/9)),
-           cm: 3, modo:2 };
+  return { alt: Math.max(0, simAlt + 20*Math.sin(t/7)), az_ok:false, modo:1 };
 }
 
 // --------- pintar en pantalla ---------
 function pintar(d){
-  $("az").textContent  = d.az.toFixed(1);
-  $("alt").textContent = d.alt.toFixed(1);
-  $("card").textContent = cardinal(d.az);
-  $("aguja").setAttribute("transform", `rotate(${d.az} 100 100)`);
-  const cal = $("cal");
-  if (d.cm >= 3){ cal.textContent="lista"; cal.className="pill ok"; }
-  else { cal.textContent="calibrando "+d.cm+"/3"; cal.className="pill warn"; }
+  $("alt").textContent = (typeof d.alt==="number") ? d.alt.toFixed(1) : "—";
+  // ¿hay azimut? (BNO055 lo manda; MPU-6050 pone az_ok:false)
+  const azOk = (d.az_ok !== false) && (typeof d.az === "number");
+  if (azOk){
+    $("azValor").classList.remove("oculto");
+    $("card").classList.remove("espera");
+    $("az").textContent  = d.az.toFixed(1);
+    $("card").textContent = cardinal(d.az);
+    $("aguja").setAttribute("transform", `rotate(${d.az} 100 100)`);
+    $("dial").classList.remove("apagado");
+    if (typeof d.cm === "number"){
+      $("infoIzq").innerHTML = d.cm>=3
+        ? '<span class="pill ok">brújula lista</span>'
+        : '<span class="pill warn">brújula '+d.cm+'/3</span>';
+    } else {
+      $("infoIzq").innerHTML = '<span class="pill ok">azimut ok</span>';
+    }
+  } else {
+    $("azValor").classList.add("oculto");     // oculta el "—°" grande
+    $("card").textContent = "espera encoder";
+    $("card").classList.add("espera");
+    $("dial").classList.add("apagado");
+    $("infoIzq").innerHTML = '<span class="pill warn">solo altura · falta encoder</span>';
+  }
 }
 
 // --------- bucle: intenta leer el ESP32; si falla, simula ---------
@@ -131,7 +149,6 @@ async function tick(){
   }
   if (d) pintar(d);
 
-  // contador de refrescos por segundo
   marcas++;
   if (Date.now()-ultimoHz >= 1000){
     $("hz").textContent = marcas + " Hz";

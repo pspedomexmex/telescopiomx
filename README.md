@@ -15,8 +15,10 @@ en hardware**.
 | `test_push_to.py` | Pruebas de la matemática y de la validación de entradas. |
 | `test_modelo_errores.py` | Pruebas del modelo de errores con defectos sintéticos conocidos. |
 | `HARDWARE.md` | Lista de compras (opción C) con precios de México y presupuesto. |
-| `web/index.html` | Página del celular (altura/azimut en vivo). Ábrela en el navegador para ver la interfaz; cae a simulación sin hardware. |
-| `firmware/push_to_esp32/` | Firmware Etapa 1: el ESP32 crea su WiFi y sirve esa página. Ver `firmware/README.md`. |
+| `web/index.html` | Página del celular (orientación en vivo). Ábrela en el navegador para ver la interfaz; cae a simulación sin hardware. |
+| `firmware/push_to_esp32_mpu6050/` | Firmware Etapa 1 para **MPU-6050** (altura; azimut con encoder). El ESP32 crea su WiFi y sirve la página. |
+| `firmware/push_to_esp32/` | Firmware Etapa 1 alternativo para **BNO055** (altura + azimut por brújula). |
+| `firmware/build_firmware.py` | Genera los dos `.ino` incrustando `web/index.html`. Ver `firmware/README.md`. |
 | `config.example.json` | Plantilla de tu lugar (lat/lon/altura). |
 | `requirements.txt` | Dependencias (astropy, numpy, pyserial, pytest). |
 
