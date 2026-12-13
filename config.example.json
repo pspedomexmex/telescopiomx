@@ -1,0 +1,6 @@
+{
+  "lat": 19.4326,
+  "lon": -99.1332,
+  "altura_m": 2240,
+  "_nota": "lat/lon de tu sitio sacadas de un mapa. lon negativa = oeste. altura_m sobre el nivel del mar (importa para la refraccion)."
+}

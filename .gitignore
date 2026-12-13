@@ -1,0 +1,33 @@
+# ===== Secretos y datos personales (NUNCA a git) =====
+secrets.h                 # clave del WiFi del ESP32
+config.json               # tu lat/lon reales
+calibracion.json          # calibraciones de tu montura
+*.key
+*.pem
+
+# ===== Python =====
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+venv/
+.venv/
+env/
+
+# ===== Fotos de plate solving y salidas =====
+*.fits
+*.wcs
+fotos/
+salidas/
+
+# ===== Editores / SO =====
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# ===== Compilados del firmware (Arduino) =====
+build/
+*.bin
+*.elf
