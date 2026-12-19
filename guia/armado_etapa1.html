@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guía de armado — Etapa 1 (ESP32 + MPU-6050)</title>
+<style>
+  :root{
+    --tinta:#1c2230; --suave:#5b6472; --linea:#e3e2dd; --fondo:#faf9f6;
+    --acento:#2f6db3; --ok:#1a7f4b; --alerta:#b4521a; --caja:#fff;
+    --rojo:#d23b2e; --negro:#2a2f3a; --azul:#2f6db3; --naranja:#e08a1e;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;background:var(--fondo);color:var(--tinta);
+    font-family:-apple-system,Segoe UI,Roboto,system-ui,sans-serif;
+    line-height:1.6; font-size:16px;}
+  .hoja{max-width:820px;margin:0 auto;padding:28px 22px 60px;}
+  header.titulo{border-bottom:3px solid var(--tinta);padding-bottom:14px;margin-bottom:8px;}
+  header.titulo h1{font-size:25px;margin:0 0 4px;}
+  header.titulo p{margin:0;color:var(--suave);font-size:14px;}
+  h2{font-size:19px;margin:34px 0 6px;display:flex;align-items:center;gap:10px;}
+  .num{flex:0 0 auto;width:30px;height:30px;border-radius:50%;background:var(--acento);
+    color:#fff;font-size:15px;font-weight:700;display:flex;align-items:center;justify-content:center;}
+  h3{font-size:15px;margin:18px 0 4px;color:var(--tinta);}
+  p{margin:8px 0;}
+  ul,ol{margin:8px 0 8px 2px;padding-left:22px;}
+  li{margin:5px 0;}
+  code{background:#eef1f4;border:1px solid var(--linea);border-radius:4px;
+    padding:1px 6px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px;}
+  .fig{background:var(--caja);border:1px solid var(--linea);border-radius:12px;
+    padding:14px;margin:16px 0;}
+  .fig svg{display:block;width:100%;height:auto;}
+  .cap{font-size:13px;color:var(--suave);text-align:center;margin-top:8px;}
+  .nota{border-left:4px solid var(--acento);background:#eef4fb;border-radius:0 8px 8px 0;
+    padding:10px 14px;margin:14px 0;font-size:14.5px;}
+  .nota.warn{border-color:var(--alerta);background:#fcf1ea;}
+  .nota.ok{border-color:var(--ok);background:#eaf6ef;}
+  .nota b{color:inherit;}
+  table{border-collapse:collapse;width:100%;margin:12px 0;font-size:14.5px;}
+  th,td{border:1px solid var(--linea);padding:7px 9px;text-align:left;}
+  th{background:#f0efea;}
+  .chip{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:middle;margin-right:5px;}
+  .pierna{color:var(--suave);font-size:13px;}
+  kbd{background:#2a2f3a;color:#fff;border-radius:4px;padding:1px 6px;font-size:13px;}
+  @media print{ body{background:#fff;} .hoja{max-width:100%;} h2{break-after:avoid;} .fig{break-inside:avoid;} }
+</style>
+</head>
+<body>
+<div class="hoja">
+
+<header class="titulo">
+  <h1>Guía de armado — Etapa 1</h1>
+  <p>Telescopio push-to · ESP32 (30 pines) + MPU-6050 (GY-521) · sensor de altura por WiFi al celular</p>
+</header>
+
+<p>Al terminar esta guía vas a tener el ESP32 leyendo el sensor y mostrando la
+<b>altura del tubo en vivo</b> en tu celular. El azimut todavía no (ese llega con
+el encoder). Trabaja con calma y <b>prueba cada paso antes de seguir</b>.</p>
+
+<div class="nota ok"><b>Lo único que se suelda</b> en esta etapa es la tira de
+pines del MPU-6050. El resto son cables dupont que solo se enchufan. Si tu ESP32
+ya trae sus pines soldados (casi siempre sí), no sueldas nada más.</div>
+
+<!-- ============ INVENTARIO ============ -->
+<h2><span class="num">0</span> Lo que necesitas a la mano</h2>
+<ul>
+  <li><b>ESP32</b> NodeMCU (30 pines) con su <b>shield</b> de expansión.</li>
+  <li><b>MPU-6050 (GY-521)</b> y su <b>tira de 8 pines</b> (viene suelta en la bolsa).</li>
+  <li><b>4 cables dupont hembra–hembra</b> (de preferencia rojo, negro, azul y otro color).</li>
+  <li><b>Cable USB</b> para conectar el ESP32 a la laptop (según tu placa: USB-C o micro).</li>
+  <li>Para soldar: <b>cautín</b>, <b>soldadura de estaño</b> (con núcleo de resina), y un apoyo
+    para sujetar la placa (un protoboard sirve de base para mantener los pines derechos).</li>
+</ul>
+
+<!-- ============ PASO 1: SOLDAR ============ -->
+<h2><span class="num">1</span> Soldar la tira de pines al MPU-6050</h2>
+<p>El GY-521 viene con los agujeros vacíos y una tira de 8 pines por separado.
+Hay que soldar la tira para poder enchufar los cables dupont. Es la única
+soldadura de esta etapa.</p>
+
+<div class="fig">
+<svg viewBox="0 0 620 300" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Soldadura de la tira de pines al MPU-6050">
+  <!-- placa -->
+  <rect x="150" y="150" width="320" height="110" rx="8" fill="#15668f"/>
+  <text x="310" y="212" fill="#cfe8f5" font-size="15" text-anchor="middle" font-family="sans-serif">MPU-6050 (GY-521)</text>
+  <!-- agujeros -->
+  <g>
+    <!-- 8 pin positions along top edge -->
+    <!-- labels under board -->
+  </g>
+  <!-- tira de pines (arriba, descendiendo) -->
+  <g>
+    <!-- 8 pines -->
+    <g fill="#333">
+      <rect x="168" y="70" width="8" height="78" rx="2"/>
+      <rect x="204" y="70" width="8" height="78" rx="2"/>
+      <rect x="240" y="70" width="8" height="78" rx="2"/>
+      <rect x="276" y="70" width="8" height="78" rx="2"/>
+      <rect x="312" y="70" width="8" height="78" rx="2"/>
+      <rect x="348" y="70" width="8" height="78" rx="2"/>
+      <rect x="384" y="70" width="8" height="78" rx="2"/>
+      <rect x="420" y="70" width="8" height="78" rx="2"/>
+    </g>
+    <!-- base plastica negra de la tira -->
+    <rect x="160" y="112" width="276" height="16" rx="2" fill="#111"/>
+  </g>
+  <!-- flecha insertar (a la derecha, para no chocar con la etiqueta verde) -->
+  <path d="M540 48 L540 66" stroke="#b4521a" stroke-width="3" marker-end="url(#fl)"/>
+  <text x="540" y="38" fill="#b4521a" font-size="13.5" text-anchor="middle" font-family="sans-serif">insertar la tira en los agujeros</text>
+  <!-- etiquetas pines -->
+  <g font-size="12" font-family="sans-serif" fill="#1c2230" text-anchor="middle">
+    <text x="172" y="285">VCC</text>
+    <text x="208" y="285">GND</text>
+    <text x="244" y="285">SCL</text>
+    <text x="280" y="285">SDA</text>
+    <text x="316" y="285">XDA</text>
+    <text x="352" y="285">XCL</text>
+    <text x="388" y="285">ADO</text>
+    <text x="424" y="285">INT</text>
+  </g>
+  <!-- resaltar los 4 que usamos -->
+  <g fill="none" stroke="#1a7f4b" stroke-width="2.5">
+    <rect x="163" y="66" width="20" height="86" rx="4"/>
+    <rect x="199" y="66" width="20" height="86" rx="4"/>
+    <rect x="235" y="66" width="20" height="86" rx="4"/>
+    <rect x="271" y="66" width="20" height="86" rx="4"/>
+  </g>
+  <text x="227" y="58" fill="#1a7f4b" font-size="12.5" text-anchor="middle" font-family="sans-serif">los 4 que usaremos</text>
+  <defs>
+    <marker id="fl" markerWidth="9" markerHeight="9" refX="4" refY="4.5" orient="auto">
+      <path d="M0 0 L9 4.5 L0 9 Z" fill="#b4521a"/>
+    </marker>
+  </defs>
+</svg>
+<div class="cap">La tira entra por los agujeros; se suelda por el lado de abajo de la placa.</div>
+</div>
+
+<h3>Cómo soldar, pin por pin</h3>
+<ol>
+  <li>Inserta la tira de pines en los 8 agujeros del borde del GY-521. El lado
+    <b>largo</b> de los pines queda hacia abajo (para enchufar los cables); el
+    lado corto atraviesa la placa.</li>
+  <li>Apoya la placa sobre un protoboard o algo que la deje quieta y con los
+    pines derechos.</li>
+  <li>Calienta el cautín. Toca <b>a la vez</b> el pin y el anillo de cobre del
+    agujero con la punta, ~2 segundos.</li>
+  <li>Acerca el estaño al punto caliente (no a la punta del cautín). Deja que
+    fluya y rodee el pin; retira primero el estaño, luego el cautín.</li>
+  <li>Repite en los 8 pines. Cada punto debe quedar como un <b>conito brillante</b>,
+    no una bolita opaca ni un pico.</li>
+  <li>Revisa que no haya <b>puentes de estaño</b> uniendo dos pines vecinos.</li>
+</ol>
+
+<div class="nota warn"><b>Seguridad:</b> el cautín llega a 300–400 °C. No toques
+la punta, trabaja en lugar ventilado, apóyalo siempre en su base y lávate las
+manos al terminar. El estaño de electrónica no es para comer cerca.</div>
+
+<!-- ============ PASO 2: MONTAR EN SHIELD ============ -->
+<h2><span class="num">2</span> Montar el ESP32 en el shield</h2>
+<p>El shield de expansión es una base con hileras hembra donde el ESP32 se
+enchufa, y saca cada pin con sus propios rieles de 3.3 V, 5 V y GND al lado —
+por eso conectar sensores es más fácil.</p>
+<ol>
+  <li>Alinea los pines del ESP32 con las hileras del shield.</li>
+  <li>Orienta el ESP32 con el <b>conector USB hacia el borde</b> del shield (para
+    poder enchufar el cable sin estorbo).</li>
+  <li>Presiona parejo hasta que asiente. No lo fuerces chueco.</li>
+</ol>
+<div class="nota">Si tu ESP32 <b>no</b> trajera los pines soldados (raro), suéldalos
+igual que el sensor antes de montarlo. La mayoría ya vienen listos.</div>
+
+<!-- ============ PASO 3: CABLEADO ============ -->
+<h2><span class="num">3</span> Cablear el MPU-6050 al ESP32 (4 cables)</h2>
+<p>Esta es la parte clave. Son <b>4 cables dupont</b> del sensor al shield. Todo a
+<b>3.3 V</b>: no hay riesgo de quemar nada.</p>
+
+<div class="fig">
+<svg viewBox="0 0 640 400" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Diagrama de cableado MPU-6050 a ESP32">
+  <!-- MPU board -->
+  <rect x="40" y="80" width="170" height="180" rx="10" fill="#15668f"/>
+  <text x="125" y="105" fill="#cfe8f5" font-size="14" text-anchor="middle" font-family="sans-serif">MPU-6050</text>
+  <!-- MPU pins (right edge) -->
+  <g font-family="sans-serif" font-size="13" fill="#eaf4fb" text-anchor="end">
+    <text x="196" y="139">VCC</text>
+    <text x="196" y="174">GND</text>
+    <text x="196" y="209">SDA</text>
+    <text x="196" y="244">SCL</text>
+  </g>
+  <g fill="#f4b733">
+    <circle cx="210" cy="135" r="6"/><circle cx="210" cy="170" r="6"/>
+    <circle cx="210" cy="205" r="6"/><circle cx="210" cy="240" r="6"/>
+  </g>
+
+  <!-- ESP board -->
+  <rect x="430" y="55" width="170" height="230" rx="10" fill="#2a2f3a"/>
+  <text x="515" y="80" fill="#cdd3dc" font-size="14" text-anchor="middle" font-family="sans-serif">ESP32 + shield</text>
+  <!-- USB -->
+  <rect x="498" y="40" width="34" height="14" rx="3" fill="#8a919c"/>
+  <text x="515" y="34" fill="#8a919c" font-size="10" text-anchor="middle" font-family="sans-serif">USB</text>
+  <!-- ESP pins (left edge) -->
+  <g fill="#f4b733">
+    <circle cx="430" cy="110" r="6"/><circle cx="430" cy="150" r="6"/>
+    <circle cx="430" cy="195" r="6"/><circle cx="430" cy="235" r="6"/>
+  </g>
+  <g font-family="sans-serif" font-size="13" fill="#cdd3dc" text-anchor="start">
+    <text x="444" y="114">3V3</text>
+    <text x="444" y="154">GND</text>
+    <text x="444" y="199">GPIO 21</text>
+    <text x="444" y="239">GPIO 22</text>
+  </g>
+
+  <!-- wires -->
+  <path d="M210 135 C300 135, 340 110, 430 110" fill="none" stroke="#d23b2e" stroke-width="4"/>
+  <path d="M210 170 C300 170, 340 150, 430 150" fill="none" stroke="#2a2f3a" stroke-width="4"/>
+  <path d="M210 205 C300 205, 340 195, 430 195" fill="none" stroke="#2f6db3" stroke-width="4"/>
+  <path d="M210 240 C300 240, 340 235, 430 235" fill="none" stroke="#e08a1e" stroke-width="4"/>
+
+  <!-- legend (una columna, debajo de las placas) -->
+  <g font-family="sans-serif" font-size="13" fill="#1c2230">
+    <rect x="232" y="312" width="18" height="5" fill="#d23b2e"/><text x="258" y="318">VCC → 3V3</text>
+    <rect x="232" y="334" width="18" height="5" fill="#2a2f3a"/><text x="258" y="340">GND → GND</text>
+    <rect x="232" y="356" width="18" height="5" fill="#2f6db3"/><text x="258" y="362">SDA → GPIO 21</text>
+    <rect x="232" y="378" width="18" height="5" fill="#e08a1e"/><text x="258" y="384">SCL → GPIO 22</text>
+  </g>
+</svg>
+<div class="cap">Cuatro cables, uno por color. Fíjate que SDA va a 21 y SCL a 22.</div>
+</div>
+
+<table>
+  <tr><th>Pin del MPU-6050</th><th>Va al ESP32 / shield</th><th>Cable sugerido</th></tr>
+  <tr><td>VCC</td><td><b>3V3</b> (¡no 5V!)</td><td><span class="chip" style="background:#d23b2e"></span>rojo</td></tr>
+  <tr><td>GND</td><td>GND</td><td><span class="chip" style="background:#2a2f3a"></span>negro</td></tr>
+  <tr><td>SDA</td><td>GPIO 21</td><td><span class="chip" style="background:#2f6db3"></span>azul</td></tr>
+  <tr><td>SCL</td><td>GPIO 22</td><td><span class="chip" style="background:#e08a1e"></span>naranja</td></tr>
+</table>
+
+<div class="nota warn">Alimenta el sensor con <b>3V3</b>, no con 5V. En el shield,
+cada pin suele tener su fila de 3.3 V al lado; usa esa. Y revisa que <b>SDA→21</b>
+y <b>SCL→22</b> no queden cruzados: es el error más común.</div>
+
+<p>Los pines <code>XDA</code>, <code>XCL</code>, <code>ADO</code> e <code>INT</code>
+del sensor se quedan <b>sin conectar</b> en esta etapa.</p>
+
+<!-- ============ PASO 4: SOFTWARE ============ -->
+<h2><span class="num">4</span> Preparar la laptop (solo una vez)</h2>
+<p>Cargar el programa al ESP32 se hace una vez por USB. Después ya es solo-celular.</p>
+<ol>
+  <li>Instala el <b>Arduino IDE</b> desde arduino.cc.</li>
+  <li><b>Soporte para ESP32:</b> en <i>Archivo → Preferencias</i>, en "Gestor de URLs
+    adicionales", pega:
+    <br><code>https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json</code>
+    <br>Luego en <i>Herramientas → Placa → Gestor de tarjetas</i> busca
+    <b>esp32</b> (de Espressif) e instálalo.</li>
+  <li><b>Driver USB CH340:</b> instálalo para que la placa aparezca como puerto COM.
+    Búscalo como "CH340 driver" para tu sistema (Windows/Mac).</li>
+  <li><b>Baja el proyecto</b> a la laptop:
+    <br><code>git clone https://github.com/pspedomexmex/telescopiomx</code>
+    <br>(o descárgalo como ZIP desde GitHub).</li>
+</ol>
+
+<!-- ============ PASO 5: CARGAR ============ -->
+<h2><span class="num">5</span> Cargar el firmware</h2>
+<ol>
+  <li>Entra a la carpeta <code>firmware/push_to_esp32_mpu6050/</code>.</li>
+  <li>Copia <code>secrets.example.h</code> y renómbralo <code>secrets.h</code>.
+    Ábrelo y cambia la clave por una tuya de <b>12+ caracteres</b>. (Ese archivo
+    no se sube a GitHub.)</li>
+  <li>Abre <code>push_to_esp32_mpu6050.ino</code> en el Arduino IDE.</li>
+  <li>En <i>Herramientas</i>: Placa = <b>ESP32 Dev Module</b>; Puerto = el COM de tu ESP32.</li>
+  <li>Conecta el ESP32 por USB y pulsa <b>Subir</b> (la flecha →).</li>
+  <li>Abre <i>Herramientas → Monitor Serie</i> a <b>115200</b> baudios. Debe aparecer
+    la IP: <code>192.168.4.1</code>.</li>
+</ol>
+<div class="nota">Si al subir dice "esperando puerto" o similar, en muchas placas
+hay que <b>mantener pulsado el botón BOOT</b> del ESP32 cuando empieza a cargar, y
+soltarlo cuando veas "Connecting…".</div>
+
+<!-- ============ PASO 6: PRUEBA ============ -->
+<h2><span class="num">6</span> La prueba en el celular</h2>
+<ol>
+  <li>En el celular, entra a <i>Ajustes → WiFi</i> y conéctate a la red
+    <b>telescopio</b> (o el nombre que pusiste) con tu clave.</li>
+  <li>Abre el navegador en <b>http://192.168.4.1</b></li>
+  <li><b>Inclina el sensor</b>: la <b>altura</b> debe cambiar. El azimut dirá
+    "espera encoder" (es lo correcto por ahora).</li>
+</ol>
+<div class="nota ok"><b>¡Si la altura se mueve, lograste la Etapa 1!</b> Toda la
+cadena sensor → WiFi → celular funciona. Ya puedes pensar en la Etapa 2.</div>
+
+<!-- ============ TROUBLESHOOTING ============ -->
+<h2><span class="num">7</span> Si algo no sale a la primera</h2>
+<table>
+  <tr><th>Síntoma</th><th>Qué revisar</th></tr>
+  <tr><td>No aparece el puerto COM</td><td>Falta el <b>driver CH340</b>; prueba otro cable USB (que sea de datos, no solo de carga).</td></tr>
+  <tr><td>Monitor Serie: "BNO055 / MPU no respondió"</td><td>Revisa los 4 cables; cambia <code>MPU_ADDR</code> de <code>0x68</code> a <code>0x69</code> en el <code>.ino</code>.</td></tr>
+  <tr><td>La altura sube cuando bajas el tubo</td><td>Cambia <code>INVERTIR_ALT</code> a <code>true</code> y vuelve a subir el firmware.</td></tr>
+  <tr><td>El celular no abre la página</td><td>Confirma que estás en la red <b>telescopio</b>; en Android desactiva "cambiar a datos si no hay internet".</td></tr>
+  <tr><td>Error al subir / "waiting for port"</td><td>Mantén pulsado <b>BOOT</b> al iniciar la carga; verifica la placa (ESP32 Dev Module) y el puerto.</td></tr>
+</table>
+
+<p class="pierna" style="margin-top:28px;border-top:1px solid var(--linea);padding-top:12px;">
+Guía de la Etapa 1 · proyecto <b>telescopiomx</b>. Cuando la altura se mueva en el
+celular, el siguiente paso es la Etapa 2: calcular las estrellas en el ESP32.</p>
+
+</div>
+</body>
+</html>
