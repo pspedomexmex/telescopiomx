@@ -104,6 +104,16 @@ cada paso antes de seguir.</div>
   <tr><td><b>Alcohol isopropílico + cepillo</b></td><td>Limpiar la resina al terminar.</td></tr>
 </table>
 
+<h3>Para alimentar y montar en el telescopio (conseguir)</h3>
+<table>
+  <tr><th>Material</th><th>Cant.</th><th>Nota</th></tr>
+  <tr><td><b>Power bank USB</b> (batería portátil)</td><td>1</td><td>5 V, de 5,000 mAh o más. Alimenta el ESP32 en el campo (dura toda una noche de sobra). Si se apaga solo, usar otro.</td></tr>
+  <tr><td><b>Cable USB</b> para el power bank → ESP32</td><td>1</td><td>Del tipo que use el ESP32 (USB-C o micro). Para alimentar sirve cualquiera.</td></tr>
+  <tr><td><b>Cinchos (zip ties), velcro o abrazaderas</b></td><td>varios</td><td>Para sujetar las cajitas al tubo del telescopio.</td></tr>
+  <tr><td><b>Cajita pequeña</b></td><td>2</td><td>Una para el sensor y otra para el ESP32: los protegen y se sujetan mejor.</td></tr>
+  <tr><td><b>Cinta doble cara de espuma</b> (opcional)</td><td>1</td><td>Para fijar las cajitas o el sensor.</td></tr>
+</table>
+
 <div class="nota"><b>Para después (lo hace él, no es del armado):</b> un <b>cable USB</b>
 del ESP32 a la laptop, para cargar el programa. Que sea <b>cable de datos</b>, no
 solo de carga.</div>
@@ -223,8 +233,114 @@ sensor con <b>3V3, no con 5V</b> — en el shield cada pin suele tener su fila d
 <p>Los pines <code>XDA</code>, <code>XCL</code>, <code>ADO</code> e <code>INT</code>
 del sensor se quedan <b>sin conectar</b>.</p>
 
+<!-- ======================= ALIMENTACIÓN Y MONTAJE ======================= -->
+<h2><span class="num">5</span> Alimentación y dónde va en el telescopio</h2>
+<p>El que necesita corriente es el <b>ESP32</b>; el sensor se alimenta <b>del</b>
+ESP32 por el cable que ya pusimos (VCC → 3V3). Un solo punto de energía.</p>
+<ul>
+  <li><b>Alimentación:</b> el ESP32 se conecta por su <b>puerto USB</b> a un
+    <b>power bank</b> (en el campo) o a la laptop / un cargador de 5 V (en la mesa).</li>
+  <li><b>El sensor va en el TUBO:</b> como mide la altura por gravedad, tiene que
+    inclinarse con el tubo. Se sujeta al tubo con su <b>eje X apuntando al objetivo</b>
+    (la lente del frente).</li>
+  <li><b>El ESP32</b> va cerca del sensor (en el tubo o la montura) para que los 4
+    cables cortos alcancen; el <b>power bank</b>, en el bolsillo o colgado del trípode.</li>
+</ul>
+
+<div class="fig">
+<svg viewBox="0 0 720 500" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Dónde va cada componente en el telescopio">
+  <!-- suelo -->
+  <line x1="40" y1="474" x2="680" y2="474" stroke="#d8d4cc" stroke-width="2"/>
+  <!-- tripode -->
+  <g stroke="#9a8a73" stroke-width="9" stroke-linecap="round">
+    <line x1="360" y1="250" x2="215" y2="470"/>
+    <line x1="360" y1="250" x2="505" y2="470"/>
+    <line x1="360" y1="250" x2="360" y2="470"/>
+  </g>
+  <!-- cabeza del tripode -->
+  <rect x="332" y="232" width="56" height="26" rx="4" fill="#6f6250"/>
+  <!-- horquilla / montura -->
+  <g stroke="#55606e" stroke-width="10" stroke-linecap="round" fill="none">
+    <line x1="360" y1="232" x2="360" y2="212"/>
+    <line x1="360" y1="214" x2="372" y2="192"/>
+    <line x1="360" y1="214" x2="412" y2="202"/>
+  </g>
+  <!-- eje de altura -->
+  <circle cx="390" cy="195" r="6" fill="#39414d"/>
+
+  <!-- TUBO (grupo rotado -25°) -->
+  <g transform="translate(390,195) rotate(-25)">
+    <!-- cuerpo del tubo -->
+    <rect x="-132" y="-24" width="264" height="48" rx="12" fill="#3b4654"/>
+    <!-- objetivo (frente, +x) -->
+    <rect x="118" y="-26" width="16" height="52" rx="4" fill="#20262f"/>
+    <circle cx="126" cy="0" r="18" fill="#2b3340" stroke="#20262f" stroke-width="2"/>
+    <!-- enfocador + ocular (atras, -x) -->
+    <rect x="-150" y="-8" width="20" height="16" rx="3" fill="#2b3340"/>
+    <rect x="-150" y="-40" width="12" height="34" rx="3" fill="#2b3340"/>
+    <!-- caja del SENSOR (sobre el tubo, cerca del centro) -->
+    <rect x="-8" y="-54" width="44" height="28" rx="5" fill="#15668f" stroke="#0e4d6e" stroke-width="2"/>
+    <text x="14" y="-36" fill="#eaf4fb" font-size="11" text-anchor="middle" font-family="sans-serif">MPU</text>
+    <!-- flecha eje X hacia el objetivo -->
+    <line x1="36" y1="-40" x2="78" y2="-40" stroke="#1a7f4b" stroke-width="3" marker-end="url(#fx)"/>
+    <text x="57" y="-46" fill="#1a7f4b" font-size="10.5" text-anchor="middle" font-family="sans-serif">eje X</text>
+    <!-- caja del ESP32 -->
+    <rect x="-84" y="-56" width="52" height="30" rx="5" fill="#2a2f3a" stroke="#11151c" stroke-width="2"/>
+    <text x="-58" y="-37" fill="#cdd3dc" font-size="11" text-anchor="middle" font-family="sans-serif">ESP32</text>
+  </g>
+
+  <!-- POWER BANK -->
+  <rect x="150" y="352" width="54" height="94" rx="9" fill="#2e333c"/>
+  <rect x="150" y="352" width="54" height="22" rx="9" fill="#434b57"/>
+  <circle cx="177" cy="420" r="9" fill="none" stroke="#7b8694" stroke-width="2"/>
+  <!-- cable USB al ESP32 -->
+  <path d="M177 352 C185 270, 250 210, 322 185" fill="none" stroke="#b07a2c" stroke-width="3.5" stroke-dasharray="1 0"/>
+
+  <!-- ETIQUETAS con líneas guía -->
+  <g font-family="sans-serif" font-size="12.5" fill="#1c2230">
+    <!-- sensor -->
+    <line x1="382" y1="150" x2="470" y2="92" stroke="#8a93a0" stroke-width="1.2"/>
+    <circle cx="382" cy="150" r="3" fill="#15668f"/>
+    <text x="474" y="84" font-weight="700">Sensor MPU-6050</text>
+    <text x="474" y="100" font-size="11.5" fill="#5b6472">en el tubo · eje X → objetivo</text>
+    <!-- esp32 -->
+    <line x1="320" y1="178" x2="150" y2="150" stroke="#8a93a0" stroke-width="1.2"/>
+    <circle cx="320" cy="178" r="3" fill="#2a2f3a"/>
+    <text x="40" y="146" font-weight="700">ESP32 + shield</text>
+    <text x="40" y="162" font-size="11.5" fill="#5b6472">cerca del sensor</text>
+    <!-- power bank -->
+    <text x="112" y="316" font-weight="700" text-anchor="start">Power bank 5V</text>
+    <text x="112" y="332" font-size="11.5" fill="#5b6472" text-anchor="start">en el bolsillo o</text>
+    <text x="112" y="348" font-size="11.5" fill="#5b6472" text-anchor="start">colgado del trípode</text>
+    <!-- cable -->
+    <text x="238" y="250" font-size="11" fill="#b07a2c" font-style="italic">cable USB</text>
+    <!-- objetivo -->
+    <line x1="505" y1="142" x2="560" y2="162" stroke="#8a93a0" stroke-width="1.2"/>
+    <text x="564" y="166" font-size="11.5" fill="#5b6472">objetivo (frente)</text>
+    <!-- ocular -->
+    <line x1="268" y1="250" x2="214" y2="286" stroke="#8a93a0" stroke-width="1.2"/>
+    <text x="120" y="300" font-size="11.5" fill="#5b6472">ocular (atrás)</text>
+  </g>
+
+  <!-- flecha de inclinacion (altura) -->
+  <path d="M452 250 A70 70 0 0 0 470 200" fill="none" stroke="#b4521a" stroke-width="2.5" marker-end="url(#fa)"/>
+  <text x="486" y="238" font-size="11.5" fill="#b4521a" font-family="sans-serif">sube/baja =</text>
+  <text x="486" y="252" font-size="11.5" fill="#b4521a" font-family="sans-serif">mide la altura</text>
+
+  <defs>
+    <marker id="fx" markerWidth="9" markerHeight="9" refX="4" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="#1a7f4b"/></marker>
+    <marker id="fa" markerWidth="9" markerHeight="9" refX="4" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9 Z" fill="#b4521a"/></marker>
+  </defs>
+</svg>
+<div class="cap">El sensor y el ESP32 se amarran al tubo; el power bank alimenta el ESP32 por USB. El sensor se inclina con el tubo y así mide la altura.</div>
+</div>
+
+<div class="nota">Para la <b>primera prueba</b> ni siquiera hace falta montarlo:
+se sostiene el sensor en la mano y se inclina para ver la altura en el celular.
+El montaje formal se hace cuando se confirme que todo lee bien.</div>
+
 <!-- ======================= REVISIÓN ======================= -->
-<h2><span class="num">5</span> Revisión final (antes de entregar)</h2>
+<h2><span class="num">6</span> Revisión final (antes de entregar)</h2>
 <p>Marquen cada punto. Si todo cumple, el armado físico está listo.</p>
 <ul class="check">
   <li>Los 8 pines del sensor quedaron soldados, con puntos brillantes y firmes.</li>
