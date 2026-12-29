@@ -20,6 +20,8 @@ en hardware**.
 | `firmware/push_to_esp32/` | Firmware Etapa 1 alternativo para **BNO055** (altura + azimut por brújula). |
 | `firmware/build_firmware.py` | Genera los dos `.ino` incrustando `web/index.html`. Ver `firmware/README.md`. |
 | `guia/armado_etapa1.html` | Guía visual paso a paso (soldadura, cableado con diagramas, carga y prueba). Ábrela en el navegador. |
+| `guia/instalacion_windows.md` | Instalación del software desde cero en **Windows** (driver CH340, Arduino, carga). |
+| `guia/instalacion_kali.md` | Instalación del software desde cero en **Kali/Linux** (permisos, brltty, carga). |
 | `config.example.json` | Plantilla de tu lugar (lat/lon/altura). |
 | `requirements.txt` | Dependencias (astropy, numpy, pyserial, pytest). |
 
