@@ -21,6 +21,9 @@ static const uint8_t MPU_ADDR = 0x68;    // si "no responde", prueba 0x69 (pin A
 // Eje del acelerómetro paralelo al tubo (X por defecto, apuntando al objetivo).
 // Si al levantar el tubo la altura BAJA, cambia INVERTIR_ALT a true.
 static const bool INVERTIR_ALT = false;
+// Suavizado del ruido (EMA): 0.2 = equilibrado. Súbelo para más respuesta,
+// bájalo (p. ej. 0.1) para que el número quede aún más quieto.
+static const float ALFA_SUAVIZADO = 0.2f;
 static const uint32_t PERIODO_MS = 100;  // 10 lecturas por segundo
 
 WebServer server(80);
@@ -236,7 +239,11 @@ void leerSensor() {
   // Altura a partir de la gravedad: ángulo del eje del tubo respecto al plano.
   float alt = degrees(atan2(ax, sqrt(ay * ay + az * az)));
   if (INVERTIR_ALT) alt = -alt;
-  g_alt = alt; g_ok = true;
+  // Suavizado exponencial: quita el temblor del acelerómetro.
+  static bool primera = true;
+  if (primera) { g_alt = alt; primera = false; }
+  else g_alt = ALFA_SUAVIZADO * alt + (1.0f - ALFA_SUAVIZADO) * g_alt;
+  g_ok = true;
 }
 
 void manejarDatos() {
