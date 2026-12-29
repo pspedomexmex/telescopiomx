@@ -67,9 +67,10 @@ static const uint8_t MPU_ADDR = 0x68;    // si "no responde", prueba 0x69 (pin A
 // Eje del acelerómetro paralelo al tubo (X por defecto, apuntando al objetivo).
 // Si al levantar el tubo la altura BAJA, cambia INVERTIR_ALT a true.
 static const bool INVERTIR_ALT = false;
-// Suavizado del ruido (EMA): 0.2 = equilibrado. Súbelo para más respuesta,
-// bájalo (p. ej. 0.1) para que el número quede aún más quieto.
-static const float ALFA_SUAVIZADO = 0.2f;
+// Suavizado ADAPTATIVO: ALFA_SUAVIZADO es el suavizado con el tubo QUIETO
+// (más bajo = más quieto). Al mover mucho, el filtro responde rápido solo.
+static const float ALFA_SUAVIZADO = 0.05f;
+static const float UMBRAL_MOVIMIENTO = 1.5f;  // grados: arriba de esto = responde rápido
 static const uint32_t PERIODO_MS = 100;  // 10 lecturas por segundo
 
 WebServer server(80);
@@ -100,10 +101,14 @@ void leerSensor() {
   // Altura a partir de la gravedad: ángulo del eje del tubo respecto al plano.
   float alt = degrees(atan2(ax, sqrt(ay * ay + az * az)));
   if (INVERTIR_ALT) alt = -alt;
-  // Suavizado exponencial: quita el temblor del acelerómetro.
+  // Filtro adaptativo: quieto = suave y estable; al mover el tubo = rápido.
   static bool primera = true;
   if (primera) { g_alt = alt; primera = false; }
-  else g_alt = ALFA_SUAVIZADO * alt + (1.0f - ALFA_SUAVIZADO) * g_alt;
+  else {
+    float dif = fabs(alt - g_alt);
+    float alfa = (dif > UMBRAL_MOVIMIENTO) ? 0.5f : ALFA_SUAVIZADO;
+    g_alt = alfa * alt + (1.0f - alfa) * g_alt;
+  }
   g_ok = true;
 }
 
