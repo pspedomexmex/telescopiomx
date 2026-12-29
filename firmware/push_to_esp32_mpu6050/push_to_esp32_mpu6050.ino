@@ -74,6 +74,12 @@ static const char PAGINA_HTML[] PROGMEM = R"PAGINA(
   .pill { border:1px solid var(--rojo-tenue); border-radius:999px; padding:3px 10px; font-size:11px; }
   .ok { color:#39d353; border-color:#1a5; }
   .warn { color:#ffb000; border-color:#a70; }
+  .btncero { display:block; margin:18px auto 0; background:transparent; color:var(--rojo);
+    border:1.5px solid var(--rojo-tenue); border-radius:999px; padding:11px 26px;
+    font-size:15px; letter-spacing:.03em; -webkit-appearance:none; }
+  .btncero:active { background:#260606; }
+  .cerostat { text-align:center; font-size:12.5px; color:#ffb000; margin-top:8px; min-height:17px; }
+  .cerostat a { color:#ffb000; text-decoration:underline; margin-left:6px; }
 </style>
 </head>
 <body>
@@ -107,6 +113,8 @@ static const char PAGINA_HTML[] PROGMEM = R"PAGINA(
     <div class="lectura">
       <div class="etiqueta">Altura</div>
       <div class="valor"><span id="alt">—</span><small>°</small></div>
+      <button id="btnCero" class="btncero">Poner la altura a cero</button>
+      <div class="cerostat" id="cerostat"></div>
     </div>
   </main>
 
@@ -128,9 +136,24 @@ function datosSimulados(){
   return { alt: Math.max(0, simAlt + 20*Math.sin(t/7)), az_ok:false, modo:1 };
 }
 
+// --------- cero de altura (referencia que pones tú) ---------
+let offsetAlt = 0, altRaw = 0;
+function ponerCero(){
+  offsetAlt = altRaw;
+  $("cerostat").innerHTML = 'cero puesto en ' + offsetAlt.toFixed(1) + '°'
+    + ' <a id="quitarCero" href="#">quitar</a>';
+  $("quitarCero").onclick = (e) => { e.preventDefault(); quitarCero(); };
+}
+function quitarCero(){ offsetAlt = 0; $("cerostat").innerHTML = ''; }
+
 // --------- pintar en pantalla ---------
 function pintar(d){
-  $("alt").textContent = (typeof d.alt==="number") ? d.alt.toFixed(1) : "—";
+  if (typeof d.alt === "number"){
+    altRaw = d.alt;
+    $("alt").textContent = (d.alt - offsetAlt).toFixed(1);
+  } else {
+    $("alt").textContent = "—";
+  }
   // ¿hay azimut? (BNO055 lo manda; MPU-6050 pone az_ok:false)
   const azOk = (d.az_ok !== false) && (typeof d.az === "number");
   if (azOk){
@@ -185,6 +208,7 @@ async function tick(){
     marcas = 0; ultimoHz = Date.now();
   }
 }
+$("btnCero").onclick = ponerCero;   // botón "Poner la altura a cero"
 setInterval(tick, 200);   // 5 refrescos por segundo
 tick();
 </script>
