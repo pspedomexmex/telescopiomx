@@ -301,6 +301,9 @@ void manejarDatos() {
 }
 
 void manejarRaiz() {
+  // no-store: evita que el navegador muestre una página vieja en caché
+  // (si no, tras actualizar el firmware sigue viendo la anterior).
+  server.sendHeader("Cache-Control", "no-store, must-revalidate");
   server.send_P(200, "text/html; charset=utf-8", PAGINA_HTML);
 }
 
