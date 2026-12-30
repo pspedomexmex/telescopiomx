@@ -153,7 +153,7 @@ function cierto(c, msg) { if (!c) throw new Error(msg || "condición falsa"); }
     igual(t.e("estado").textContent, "conectado");
     igual(t.e("alt").textContent, "13.0");
     igual(t.e("btnCero").onclick !== null, true, "botón enganchado");
-    igual(t.e("ver").textContent, "pág v3");
+    igual(t.e("ver").textContent, "pág v4");
   });
 
   await prueba("página truncada (sin footer/video): sigue mostrando la altura", async () => {
