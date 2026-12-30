@@ -212,11 +212,11 @@ let ultimaReal = null, fallos = 0, marcas = 0, ultimoHz = Date.now();
 async function tick(){
   try {
     const ctrl = new AbortController();
-    const corte = setTimeout(() => ctrl.abort(), 800);  // no colgarse si se fue la red
+    const corte = setTimeout(() => ctrl.abort(), 800);  // corta el fetch Y la lectura
     const r = await fetch("/datos", {cache:"no-store", signal:ctrl.signal});
-    clearTimeout(corte);
     if (!r.ok) throw 0;
     const d = await r.json();
+    clearTimeout(corte);   // recién aquí: así el timeout también protege a r.json()
     ultimaReal = d;
     fallos = 0;
     $("estado").textContent = "conectado";
@@ -291,7 +291,8 @@ void arrancarRed() {
     while (true) delay(1000);
   }
   WiFi.mode(WIFI_AP);
-  WiFi.softAP(AP_SSID, AP_PASS, 6, 0, 1);  // canal 6, visible, 1 cliente máximo
+  WiFi.softAP(AP_SSID, AP_PASS, 6, 0, 4);  // canal 6, visible, hasta 4 clientes
+  // (4, no 1: el celular reconecta sin que un "slot" viejo lo bloquee)
   Serial.print("Red WiFi \""); Serial.print(AP_SSID);
   Serial.print("\" lista. En el celular abre:  http://");
   Serial.println(WiFi.softAPIP());         // normalmente 192.168.4.1

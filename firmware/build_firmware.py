@@ -33,7 +33,8 @@ void arrancarRed() {
     while (true) delay(1000);
   }
   WiFi.mode(WIFI_AP);
-  WiFi.softAP(AP_SSID, AP_PASS, 6, 0, 1);  // canal 6, visible, 1 cliente máximo
+  WiFi.softAP(AP_SSID, AP_PASS, 6, 0, 4);  // canal 6, visible, hasta 4 clientes
+  // (4, no 1: el celular reconecta sin que un "slot" viejo lo bloquee)
   Serial.print("Red WiFi \""); Serial.print(AP_SSID);
   Serial.print("\" lista. En el celular abre:  http://");
   Serial.println(WiFi.softAPIP());         // normalmente 192.168.4.1

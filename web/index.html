@@ -183,11 +183,11 @@ let ultimaReal = null, fallos = 0, marcas = 0, ultimoHz = Date.now();
 async function tick(){
   try {
     const ctrl = new AbortController();
-    const corte = setTimeout(() => ctrl.abort(), 800);  // no colgarse si se fue la red
+    const corte = setTimeout(() => ctrl.abort(), 800);  // corta el fetch Y la lectura
     const r = await fetch("/datos", {cache:"no-store", signal:ctrl.signal});
-    clearTimeout(corte);
     if (!r.ok) throw 0;
     const d = await r.json();
+    clearTimeout(corte);   // recién aquí: así el timeout también protege a r.json()
     ultimaReal = d;
     fallos = 0;
     $("estado").textContent = "conectado";
