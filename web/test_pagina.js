@@ -6,12 +6,13 @@
 const fs = require("fs"), path = require("path"), vm = require("vm");
 
 const HTML = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
-const SCRIPT = HTML.match(/<script>([\s\S]*?)<\/script>/)[1];
+// Todos los <script> de la página, en orden (detector temprano + principal).
+const SCRIPT = [...HTML.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]).join("\n;\n");
 const IDS = [...HTML.matchAll(/id="([^"]+)"/g)].map(m => m[1]);
 
 // ---------- reloj virtual ----------
-function crearReloj() {
-  let ahora = 1e12, sec = 0; const timers = new Map();
+function crearReloj(t0) {
+  let ahora = t0 || 1e12, sec = 0; const timers = new Map();
   return {
     now: () => ahora,
     setTimeout(fn, ms) { const id = ++sec; timers.set(id, { t: ahora + (ms || 0), fn }); return id; },
@@ -38,6 +39,7 @@ function crearReloj() {
 function crearDOM(ids) {
   const els = {};
   const mk = id => ({ id, textContent: "", innerHTML: "", className: "", onclick: null, paused: true,
+    getAttribute() { return null; }, parentNode: null,
     attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, play() { this.paused = false; return Promise.resolve(); } });
   const listeners = {};
   const document = {
@@ -55,7 +57,7 @@ function crearDOM(ids) {
 // modo: "ok" | "caido" | "colgado" (nunca responde) | "cuerpoColgado" (cabeceras sí, cuerpo no)
 //       | "sensor" (ok:false) | "basura" (JSON inválido) | "500"
 function crearRed(reloj) {
-  const red = { modo: "ok", peticiones: 0, alt: 13.01 };
+  const red = { modo: "ok", peticiones: 0, alt: 13.01, az: null };   // az != null => simula BNO055/encoder
   red.fetch = (url, opt) => {
     red.peticiones++;
     if (!/^\/datos/.test(url)) return Promise.reject(new Error("url " + url));
@@ -68,7 +70,9 @@ function crearRed(reloj) {
       if (m === "caido") return reloj.setTimeout(() => rej(new TypeError("Failed to fetch")), 5);
       reloj.setTimeout(() => {
         const cuerpo = m === "sensor" ? '{"alt":0,"az_ok":false,"ok":false,"modo":1}'
+                     : m === "sensor5" ? '{"alt":0,"az_ok":false,"ok":false,"modo":1,"i2c":5,"err":40,"rec":3}'
                      : m === "basura" ? '{"alt":13.0'
+                     : red.az !== null ? JSON.stringify({ alt: red.alt, az: red.az, modo: 2 })
                      : JSON.stringify({ alt: red.alt, az_ok: false, ok: true, modo: 1 });
         res({ ok: m !== "500", status: m === "500" ? 500 : 200,
           text: () => m === "cuerpoColgado" ? new Promise((r2, j2) => { if (sig) sig.addEventListener("abort", () => j2(new Error("AbortError"))); })
@@ -84,13 +88,15 @@ class FakeAbortController {
     this.abort = () => { if (this.signal.aborted) return; this.signal.aborted = true; ls.forEach(f => f()); }; }
 }
 
-function montar({ idsIniciales = IDS, sinFetch = false } = {}) {
-  const reloj = crearReloj(), dom = crearDOM(), red = crearRed(reloj);
+function montar({ idsIniciales = IDS, sinFetch = false, t0 } = {}) {
+  const reloj = crearReloj(t0), dom = crearDOM(), red = crearRed(reloj);
   dom.cargar(idsIniciales);
   const ctx = {
     document: dom.document, navigator: {},
     setTimeout: reloj.setTimeout, clearTimeout: reloj.clear, setInterval: reloj.setInterval, clearInterval: reloj.clear,
-    Date: { now: reloj.now }, Math, JSON, Error, TypeError, isFinite, Promise,
+    Date: class extends Date { constructor(...a) { if (a.length) super(...a); else super(reloj.now()); }
+                               static now() { return reloj.now(); } },
+    Math, JSON, Error, TypeError, isFinite, Promise,
   };
   ctx.window = ctx;                         // como en el navegador: window === global
   ctx.addEventListener = (ev, fn) => dom.document.addEventListener("win:" + ev, fn);
@@ -153,7 +159,7 @@ function cierto(c, msg) { if (!c) throw new Error(msg || "condición falsa"); }
     igual(t.e("estado").textContent, "conectado");
     igual(t.e("alt").textContent, "13.0");
     igual(t.e("btnCero").onclick !== null, true, "botón enganchado");
-    igual(t.e("ver").textContent, "pág v4");
+    igual(t.e("ver").textContent, "pág v7");
   });
 
   await prueba("página truncada (sin footer/video): sigue mostrando la altura", async () => {
@@ -213,6 +219,8 @@ function cierto(c, msg) { if (!c) throw new Error(msg || "condición falsa"); }
     const t = montar(); await t.reloj.avanzar(600);
     t.red.modo = "sensor"; await t.reloj.avanzar(600);
     igual(t.e("estado").textContent, "SENSOR SIN LECTURA");
+    t.red.modo = "sensor5"; await t.reloj.avanzar(600);
+    igual(t.e("estado").textContent, "SENSOR SIN LECTURA · bus trabado");
     igual(t.e("alt").textContent, "13.0", "conserva el último real");
   });
 
@@ -267,13 +275,166 @@ function cierto(c, msg) { if (!c) throw new Error(msg || "condición falsa"); }
     cierto(!HTML.includes(')PAGINA"'), "no rompe el raw string del .ino");
   });
 
-  await prueba("los .ino incrustan EXACTAMENTE esta página", async () => {
+  await prueba("pagina.h trae EXACTAMENTE esta página, y el .ino NO trae JS", async () => {
     const h = HTML.replace(/\n+$/, "");
     for (const c of ["push_to_esp32_mpu6050", "push_to_esp32"]) {
-      const ino = fs.readFileSync(path.join(__dirname, "..", "firmware", c, c + ".ino"), "utf8").replace(/\r\n/g, "\n");
-      const m = ino.match(/R"PAGINA\(\n([\s\S]*)\n\)PAGINA"/);
-      cierto(m && m[1] === h, c + ".ino desactualizado: corre python firmware/build_firmware.py");
+      const dir = path.join(__dirname, "..", "firmware", c);
+      const ph = fs.readFileSync(path.join(dir, "pagina.h"), "utf8").replace(/\r\n/g, "\n");
+      const m = ph.match(/R"PAGINA\(\n([\s\S]*)\n\)PAGINA"/);
+      cierto(m && m[1] === h, c + "/pagina.h desactualizado: corre python firmware/build_firmware.py");
+      const ino = fs.readFileSync(path.join(dir, c + ".ino"), "utf8");
+      // El preprocesador de Arduino confunde "function x(...)" con C++ y lo rompe.
+      cierto(!/function\s/.test(ino) && /#include "pagina.h"/.test(ino), c + ".ino no debe contener la página");
     }
+  });
+
+  await prueba("si el script principal llega roto, el error SE VE (no 'conectando')", async () => {
+    const roto = HTML.replace("function guardar(k, v)", "#line 469 \"x.ino\"\nfunction guardar(k, v);");
+    const scripts = [...roto.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]);
+    const t = crearDOM(); t.cargar(IDS);
+    const ctx = { document: t.document, navigator: {}, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0,
+                  Math, JSON, Date, Error, isFinite, Promise };
+    ctx.window = ctx; ctx.addEventListener = () => {};
+    vm.createContext(ctx);
+    for (const sc of scripts) {
+      try { vm.runInContext(sc, ctx); }
+      catch (e) { ctx.onerror(String(e.message), "", 1); }   // el navegador llama a window.onerror
+    }
+    t.disparar("DOMContentLoaded");
+    cierto(/^error JS:/.test(t.els.estado.textContent), t.els.estado.textContent);
+  });
+
+
+  // ======================= ETAPA 2: buscador =======================
+  const REF = JSON.parse(fs.readFileSync(path.join(__dirname, "ref_astropy.json"), "utf8"));
+  const D = Math.PI / 180;
+  const sep = (a1, h1, a2, h2) => Math.acos(Math.min(1, Math.sin(h1*D)*Math.sin(h2*D) +
+                                   Math.cos(h1*D)*Math.cos(h2*D)*Math.cos((a1-a2)*D))) / D;
+  const astro = () => montar().win.Astro;
+  // toca un botón de la lista como lo haría el dedo
+  const tocar = (t, id) => t.e("lista").onclick({ target: { getAttribute: k => k === "data-obj" ? id : null, parentNode: null } });
+  const caso = (cuerpo, filtro) => REF.casos.find(c => c.cuerpo === cuerpo && filtro(c));
+
+  await prueba("astronomía: coincide con astropy (360 casos, 2024-2032)", async () => {
+    const A = astro(), TOL = { sol: 0.05, luna: 0.35 }, peor = {};
+    for (const c of REF.casos) {
+      const p = A.posicion(c.cuerpo, c.ms, REF.lugar, true);
+      const e = sep(p.az, p.alt, c.az, c.alt);
+      peor[c.cuerpo] = Math.max(peor[c.cuerpo] || 0, e);
+      cierto(e <= (TOL[c.cuerpo] || 0.12), `${c.cuerpo} ${new Date(c.ms).toISOString()}: error ${e.toFixed(3)}°`);
+    }
+    console.log("      error máx: " + Object.entries(peor).map(([k, v]) => k + " " + v.toFixed(3) + "°").join(", "));
+  });
+
+  await prueba("refracción: ~0.37° en el horizonte (2240 m), casi nada a 45°", async () => {
+    const A = astro();
+    const r0 = A.refraccion(0, 2240), r45 = A.refraccion(45, 2240);
+    cierto(r0 > 0.33 && r0 < 0.42, "r0=" + r0);
+    cierto(r45 > 0.009 && r45 < 0.016, "r45=" + r45);
+    igual(A.refraccion(-5, 2240), 0);
+  });
+
+  await prueba("lista: 8 cuerpos, ordenados por altura, los bajos atenuados", async () => {
+    const c = caso("jupiter", c => c.alt > 30);
+    const t = montar({ t0: c.ms }); t.dom.disparar("DOMContentLoaded");
+    await t.reloj.avanzar(600);
+    const h = t.e("lista").innerHTML;
+    const ids = [...h.matchAll(/data-obj="(\w+)"/g)].map(m => m[1]);
+    igual(ids.length, 8);
+    const alts = ids.map(id => t.win.Astro.posicion(id, t.reloj.now(), { lat: 19.6, lon: -99.05, h: 2240 }).alt);
+    for (let i = 1; i < alts.length; i++) cierto(alts[i - 1] >= alts[i], "orden");
+    cierto(!/data-obj="sol"/.test(h), "el Sol NO se ofrece");
+    cierto(/bajo el horizonte/.test(h) === alts.some(a => a < 0));
+  });
+
+  await prueba("guía de altura: SUBE / BAJA / ALTURA OK con el sensor real", async () => {
+    const c = caso("jupiter", c => c.alt > 30);
+    const t = montar({ t0: c.ms }); t.dom.disparar("DOMContentLoaded");
+    t.red.alt = 5; await t.reloj.avanzar(600);
+    tocar(t, "jupiter"); await t.reloj.avanzar(300);
+    cierto(!t.e("guia").className.includes("oculto"), "guía visible");
+    igual(t.e("gNombre").textContent, "Júpiter");
+    const meta = t.win.Astro.posicion("jupiter", t.reloj.now(), { lat: 19.6, lon: -99.05, h: 2240 }).alt;
+    cierto(/^▲ SUBE \d+\.\d°$/.test(t.e("gAlt").textContent), t.e("gAlt").textContent);
+    t.red.alt = meta + 10; await t.reloj.avanzar(400);
+    cierto(/^▼ BAJA 10\.\d°$/.test(t.e("gAlt").textContent), t.e("gAlt").textContent);
+    t.red.alt = meta + 2; await t.reloj.avanzar(400);
+    cierto(t.e("gAlt").className.includes("cerca"), "ámbar cuando ya casi");
+    t.red.alt = meta + 0.3; await t.reloj.avanzar(400);
+    igual(t.e("gAlt").textContent, "✓ ALTURA OK");
+    cierto(/gira el tubo hacia el (norte|noreste|este|sureste|sur|suroeste|oeste|noroeste) \(\d+°\)/.test(t.e("gAz").textContent), t.e("gAz").textContent);
+    cierto(/barre despacio/.test(t.e("gAviso").textContent));
+    cierto(!t.e("guia").className.includes("listo"), "sin azimut no dice ¡ahí está!");
+  });
+
+  await prueba("guía respeta el cero de altura", async () => {
+    const c = caso("jupiter", c => c.alt > 30);
+    const t = montar({ t0: c.ms }); t.dom.disparar("DOMContentLoaded");
+    const meta = t.win.Astro.posicion("jupiter", c.ms, { lat: 19.6, lon: -99.05, h: 2240 }).alt;
+    t.red.alt = 3; await t.reloj.avanzar(600);
+    t.e("btnCero").onclick();                    // el tubo nivelado marcaba 3°
+    t.red.alt = 3 + meta; tocar(t, "jupiter"); await t.reloj.avanzar(400);
+    igual(t.e("gAlt").textContent, "✓ ALTURA OK");
+  });
+
+  await prueba("bajo el horizonte: lo dice y no guía", async () => {
+    const c = caso("saturno", c => c.alt < -20);
+    const t = montar({ t0: c.ms }); t.dom.disparar("DOMContentLoaded");
+    await t.reloj.avanzar(600); tocar(t, "saturno"); await t.reloj.avanzar(300);
+    igual(t.e("gAlt").textContent, "BAJO EL HORIZONTE");
+  });
+
+  await prueba("sin conexión: '— sin sensor —', nunca guía con el valor congelado", async () => {
+    const c = caso("jupiter", c => c.alt > 30);
+    const t = montar({ t0: c.ms }); t.dom.disparar("DOMContentLoaded");
+    await t.reloj.avanzar(600); tocar(t, "jupiter");
+    t.red.modo = "caido"; await t.reloj.avanzar(2500);
+    igual(t.e("gAlt").textContent, "— sin sensor —");
+    t.red.modo = "ok"; await t.reloj.avanzar(1500);
+    cierto(/SUBE|BAJA|OK/.test(t.e("gAlt").textContent), "se recupera");
+  });
+
+  await prueba("seguridad: advierte si el planeta está pegado al Sol de día", async () => {
+    const A = astro(), L = { lat: 19.6, lon: -99.05, h: 2240 };
+    const c = REF.casos.find(c => (c.cuerpo === "mercurio" || c.cuerpo === "venus") &&
+      A.posicion("sol", c.ms, L).alt > 10 &&
+      A.separacion(A.posicion(c.cuerpo, c.ms, L).vec, A.posicion("sol", c.ms, L).vec) < 15);
+    cierto(c, "hay un caso de prueba");
+    const t = montar({ t0: c.ms }); t.dom.disparar("DOMContentLoaded");
+    await t.reloj.avanzar(600); tocar(t, c.cuerpo); await t.reloj.avanzar(300);
+    cierto(/NO apuntes/.test(t.e("gAviso").textContent), t.e("gAviso").textContent);
+  });
+
+  await prueba("con azimut (BNO055/encoder): IZQ/DER y ¡AHÍ ESTÁ!", async () => {
+    const c = caso("jupiter", c => c.alt > 30);
+    const t = montar({ t0: c.ms }); t.dom.disparar("DOMContentLoaded");
+    const L = { lat: 19.6, lon: -99.05, h: 2240 };
+    const p = t.win.Astro.posicion("jupiter", c.ms, L);
+    t.red.alt = p.alt; t.red.az = (p.az + 40) % 360;
+    await t.reloj.avanzar(600); tocar(t, "jupiter"); await t.reloj.avanzar(300);
+    cierto(/IZQUIERDA 4\d°/.test(t.e("gAz").textContent), t.e("gAz").textContent);
+    t.red.az = (p.az + 330) % 360; await t.reloj.avanzar(400);
+    cierto(/DERECHA 3\d°/.test(t.e("gAz").textContent), t.e("gAz").textContent);
+    t.red.az = p.az; await t.reloj.avanzar(400);
+    igual(t.e("gAlt").textContent, "¡AHÍ ESTÁ!");
+    cierto(t.e("guia").className.includes("listo"));
+    cierto(!t.e("dial").className.includes("oculto"), "dial visible con azimut");
+  });
+
+  await prueba("tocar el mismo planeta lo suelta; sin azimut el dial se oculta", async () => {
+    const t = montar(); t.dom.disparar("DOMContentLoaded");
+    await t.reloj.avanzar(600);
+    cierto(t.e("dial").className.includes("oculto"));
+    tocar(t, "marte"); await t.reloj.avanzar(10);
+    cierto(!t.e("guia").className.includes("oculto"));
+    tocar(t, "marte"); await t.reloj.avanzar(10);
+    cierto(t.e("guia").className.includes("oculto"));
+  });
+
+  await prueba("muestra ubicación y hora del celular", async () => {
+    const t = montar({ t0: Date.UTC(2026, 11, 30, 3, 5) }); t.dom.disparar("DOMContentLoaded");
+    await t.reloj.avanzar(600);
+    cierto(/^19\.60°N 99\.05°O · \d\d:\d\d$/.test(t.e("lugarTxt").textContent), t.e("lugarTxt").textContent);
   });
 
   console.log(`\n${pasan} pasan, ${fallan} fallan`);
