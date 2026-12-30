@@ -36,7 +36,9 @@ static const char PAGINA_HTML[] PROGMEM = R"PAGINA(
 <!--
   Etapa 1: muestra la ALTURA (y el AZIMUT, si el sensor lo da) en vivo.
   - En el telescopio: la página se sirve desde el ESP32 y lee /datos por WiFi.
-  - Abierta sola (sin ESP32): cae a MODO SIMULACIÓN para que veas la interfaz.
+  - Si pierde el sensor: NO inventa datos; congela el último valor real, marca
+    "SIN CONEXIÓN" y se recupera solo al reconectar a "telescopio".
+  - Mantiene la pantalla encendida con un video mudo invisible (funciona en http).
   La página se adapta al sensor:
     * MPU-6050 (az_ok:false)  -> solo altura; el azimut dice "espera encoder".
     * BNO055   (manda azimut) -> muestra azimut, brújula y dial.
@@ -79,6 +81,8 @@ static const char PAGINA_HTML[] PROGMEM = R"PAGINA(
   .btncero:active { background:#260606; }
   .cerostat { text-align:center; font-size:12.5px; color:#ffb000; margin-top:8px; min-height:17px; }
   .cerostat a { color:#ffb000; text-decoration:underline; margin-left:6px; }
+  body.perdida .lectura { opacity:.32; transition:opacity .25s; }
+  #nosleep { position:fixed; left:-10px; top:-10px; width:1px; height:1px; opacity:0; pointer-events:none; }
 </style>
 </head>
 <body>
@@ -122,18 +126,17 @@ static const char PAGINA_HTML[] PROGMEM = R"PAGINA(
     <span id="hz">— Hz</span>
   </footer>
 
+  <!-- Video diminuto, mudo e invisible: mantiene la pantalla despierta en http. -->
+  <video id="nosleep" muted playsinline loop preload="auto" tabindex="-1" aria-hidden="true">
+    <source type="video/webm" src="data:video/webm;base64,GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAH9EU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHYTbuMU6uEElTDZ1OsggEeTbuMU6uEHFO7a1OsggHn7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsirXsYMPQkBNgI1MYXZmNjAuMTYuMTAwV0GNTGF2ZjYwLjE2LjEwMESJiECPQAAAAAAAFlSua8GuAQAAAAAAADjXgQFzxYgulFmPBXBje5yBACK1nIN1bmSIgQCGhVZfVlA4g4EBI+ODhDuaygDgibCBgLqBgJqBAhJUw2f8c3OgY8CAZ8iaRaOHRU5DT0RFUkSHjUxhdmY2MC4xNi4xMDBzc9ZjwItjxYgulFmPBXBje2fIoUWjh0VOQ09ERVJEh5RMYXZjNjAuMzEuMTAyIGxpYnZweGfIoUWjiERVUkFUSU9ORIeTMDA6MDA6MDEuMDAwMDAwMDAwAB9DtnXD54EAo76BAACAkAUAnQEqgACAAAPHCIWFiJmEiBUCAAYoDwh1VJruIdVSa7iHVUmu4h1VJruIdVSa7iHVUfgA/vcIgBxTu2uRu4+zgQC3iveBAfGCAZ/wgQM=">
+    <source type="video/mp4" src="data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAMPbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAA+gAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAjl0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAA+gAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAIAAAACAAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAPoAAAAAAABAAAAAAGxbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAABAAAAAQABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABXG1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAARxzdGJsAAAAuHN0c2QAAAAAAAAAAQAAAKhhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAIAAgABIAAAASAAAAAAAAAABFUxhdmM2MC4zMS4xMDIgbGlieDI2NAAAAAAAAAAAAAAAGP//AAAALmF2Y0MBQsAK/+EAF2dCwAraCBGwEQAAAwABAAADAAIPEiagAQAEaM48gAAAABBwYXNwAAAAAQAAAAEAAAAUYnRydAAAAAAAABYIAAAWCAAAABhzdHRzAAAAAAAAAAEAAAABAABAAAAAABxzdHNjAAAAAAAAAAEAAAABAAAAAQAAAAEAAAAUc3RzegAAAAAAAALBAAAAAQAAABRzdGNvAAAAAAAAAAEAAAM/AAAAYnVkdGEAAABabWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAtaWxzdAAAACWpdG9vAAAAHWRhdGEAAAABAAAAAExhdmY2MC4xNi4xMDAAAAAIZnJlZQAAAsltZGF0AAACegYF//923EXpvebZSLeWLNgg2SPu73gyNjQgLSBjb3JlIDE2NCByMzEwOCAzMWUxOWY5IC0gSC4yNjQvTVBFRy00IEFWQyBjb2RlYyAtIENvcHlsZWZ0IDIwMDMtMjAyMyAtIGh0dHA6Ly93d3cudmlkZW9sYW4ub3JnL3gyNjQuaHRtbCAtIG9wdGlvbnM6IGNhYmFjPTAgcmVmPTEgZGVibG9jaz0xOjA6MCBhbmFseXNlPTB4MToweDEgbWU9aGV4IHN1Ym1lPTIgcHN5PTEgcHN5X3JkPTEuMDA6MC4wMCBtaXhlZF9yZWY9MCBtZV9yYW5nZT0xNiBjaHJvbWFfbWU9MSB0cmVsbGlzPTAgOHg4ZGN0PTAgY3FtPTAgZGVhZHpvbmU9MjEsMTEgZmFzdF9wc2tpcD0xIGNocm9tYV9xcF9vZmZzZXQ9MCB0aHJlYWRzPTMgbG9va2FoZWFkX3RocmVhZHM9MSBzbGljZWRfdGhyZWFkcz0wIG5yPTAgZGVjaW1hdGU9MSBpbnRlcmxhY2VkPTAgYmx1cmF5X2NvbXBhdD0wIHN0aXRjaGFibGU9MSBjb25zdHJhaW5lZF9pbnRyYT0wIGJmcmFtZXM9MCB3ZWlnaHRwPTAga2V5aW50PTI1MCBrZXlpbnRfbWluPTEgc2NlbmVjdXQ9NDAgaW50cmFfcmVmcmVzaD0wIHJjX2xvb2thaGVhZD0xMCByYz1jcmYgbWJ0cmVlPTEgY3JmPTIzLjAgcWNvbXA9MC42MCBxcG1pbj0wIHFwbWF4PTY5IHFwc3RlcD00IGlwX3JhdGlvPTEuNDAgYXE9MToxLjAwAIAAAAA/ZYiEBj///w9FAAFC3ycnJycnJyddddddddddddddddddddddddddddddddddddddddddddddddddddddddeA">
+  </video>
+
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
 const CARD = ["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSO","SO","OSO","O","ONO","NO","NNO"];
 function cardinal(az){ return CARD[Math.round(((az%360)+360)%360 / 22.5) % 16]; }
-
-// --------- simulación: refleja el hardware actual (MPU-6050, sin azimut) ---------
-let simAlt = 29, t0 = Date.now();
-function datosSimulados(){
-  const t = (Date.now()-t0)/1000;
-  return { alt: Math.max(0, simAlt + 20*Math.sin(t/7)), az_ok:false, modo:1 };
-}
 
 // --------- cero de altura (referencia que pones tú) ---------
 let offsetAlt = 0, altRaw = 0;
@@ -178,38 +181,72 @@ function pintar(d){
   }
 }
 
-// --------- bucle: intenta leer el ESP32; si falla, simula ---------
-let fallos = 0, modoSim = false, marcas = 0, ultimoHz = Date.now();
+// --------- mantener la pantalla encendida ---------
+// Wake Lock no corre en http://, así que usamos un video mudo e invisible
+// (truco "NoSleep"): mientras se reproduce, la pantalla no se apaga.
+const vid = $("nosleep");
+let wakeLock = null;
+async function mantenerDespierto(){
+  // 1) Wake Lock si el navegador lo permite (por si algún día fuera https).
+  try {
+    if ("wakeLock" in navigator && !wakeLock){
+      wakeLock = await navigator.wakeLock.request("screen");
+      wakeLock.addEventListener("release", () => { wakeLock = null; });
+    }
+  } catch(e){ /* ignora */ }
+  // 2) Video de respaldo: esto es lo que de verdad funciona en http.
+  try { await vid.play(); } catch(e){ /* algunos navegadores piden un toque */ }
+}
+// Reintenta ante cualquier toque y al volver a la app.
+document.addEventListener("click", mantenerDespierto);
+document.addEventListener("touchend", mantenerDespierto);
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") mantenerDespierto();
+});
+
+// --------- bucle: lee el ESP32 y se RECUPERA SOLO ---------
+// Nunca inventa datos. Si pierde el sensor, congela el último valor real,
+// marca "SIN CONEXIÓN" y sigue reintentando: al volver a "telescopio" se
+// recupera solo, sin resetear ni recargar.
+let ultimaReal = null, fallos = 0, marcas = 0, ultimoHz = Date.now();
 async function tick(){
-  let d = null;
-  if (!modoSim){
-    try {
-      const r = await fetch("/datos", {cache:"no-store"});
-      if (!r.ok) throw 0;
-      d = await r.json();
-      fallos = 0;
-      $("estado").textContent = "conectado";
-      $("estado").className = "";
-    } catch(e){
-      if (++fallos >= 3){ modoSim = true; }   // sin ESP32: pasa a simulación
+  try {
+    const ctrl = new AbortController();
+    const corte = setTimeout(() => ctrl.abort(), 800);  // no colgarse si se fue la red
+    const r = await fetch("/datos", {cache:"no-store", signal:ctrl.signal});
+    clearTimeout(corte);
+    if (!r.ok) throw 0;
+    const d = await r.json();
+    ultimaReal = d;
+    fallos = 0;
+    $("estado").textContent = "conectado";
+    $("estado").className = "";
+    document.body.classList.remove("perdida");
+    pintar(d);                                   // dato REAL
+  } catch(e){
+    if (++fallos >= 2){                          // perdimos el sensor
+      $("estado").textContent = "SIN CONEXIÓN";
+      $("estado").className = "sim";
+      document.body.classList.add("perdida");    // atenúa el último valor (congelado)
+      if (!ultimaReal){
+        $("alt").textContent = "—";
+        $("infoIzq").innerHTML = '<span class="pill warn">buscando telescopio…</span>';
+      }
     }
   }
-  if (modoSim){
-    d = datosSimulados();
-    $("estado").textContent = "SIMULACIÓN";
-    $("estado").className = "sim";
-  }
-  if (d) pintar(d);
-
   marcas++;
   if (Date.now()-ultimoHz >= 1000){
-    $("hz").textContent = marcas + " Hz";
+    $("hz").textContent = fallos ? "— Hz" : marcas + " Hz";
     marcas = 0; ultimoHz = Date.now();
   }
 }
-$("btnCero").onclick = ponerCero;   // botón "Poner la altura a cero"
-setInterval(tick, 200);   // 5 refrescos por segundo
-tick();
+$("btnCero").onclick = ponerCero;                // botón "Poner la altura a cero"
+mantenerDespierto();
+
+// Lazo que no se encima: espera a terminar cada lectura antes de la siguiente.
+(async function lazo(){
+  for(;;){ await tick(); await new Promise(r => setTimeout(r, 180)); }
+})();
 </script>
 </body>
 </html>
