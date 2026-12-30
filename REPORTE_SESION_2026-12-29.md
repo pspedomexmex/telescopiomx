@@ -15,7 +15,7 @@ Trabajo hecho con Claude Code en la terminal. Repo: github.com/pspedomexmex/tele
 | v3 | Página robusta: ya no se queda en "conectando" | commit b0a23da | Sí |
 | v4 | Servidor HTTP propio, sin parpadeos | commit f094ac1 | Sí |
 | v7 | Buscador de planetas + pagina.h + recuperación I2C | commit 0faef4d | Sí (hasta "✓ ALTURA OK") |
-| v8 | Botón "¡Lo tengo!" | **solo local, sin push** | **No** |
+| v8 | Botón "¡Lo tengo!" + este reporte | commit 6824a36 | **No** (falta probar en campo) |
 
 ## Bugs resueltos (causa → arreglo). NO reintroducir.
 1. **"Conectando…" eterno.** El `<script>` iba al final del HTML, después del video NoSleep; si el ESP32 cortaba o atoraba el envío, el script nunca corría.
@@ -57,7 +57,7 @@ Trabajo hecho con Claude Code en la terminal. Repo: github.com/pspedomexmex/tele
 - El servidor del ESP32 solo acepta GET de lectura.
 
 ## Pendientes (en orden)
-1. Grabar y probar v8: calibrar con "¡Lo tengo!" en Júpiter y ver si Marte cae más cerca. Si funciona, subir v8 a GitHub.
+1. Grabar y probar v8 (ya está en GitHub): calibrar con "¡Lo tengo!" en Júpiter y ver si Marte cae más cerca.
 2. Revisar `err` y `rec` en `http://192.168.4.1/datos` después de una noche; si `err` sube mucho, revisar la alimentación del MPU-6050.
 3. Azimut real con encoder (la página ya está lista; falta hardware + firmware). La brújula del celular no sirve: el navegador la bloquea en páginas http.
 4. Opcional: estrellas brillantes en la lista (el catálogo ya existe en `push_to.py`).
