@@ -88,7 +88,8 @@ class FakeAbortController {
     this.abort = () => { if (this.signal.aborted) return; this.signal.aborted = true; ls.forEach(f => f()); }; }
 }
 
-function montar({ idsIniciales = IDS, sinFetch = false, t0 } = {}) {
+// almacen: objeto {clave: valor} que simula localStorage (persistente entre montajes)
+function montar({ idsIniciales = IDS, sinFetch = false, t0, almacen } = {}) {
   const reloj = crearReloj(t0), dom = crearDOM(), red = crearRed(reloj);
   dom.cargar(idsIniciales);
   const ctx = {
@@ -99,6 +100,8 @@ function montar({ idsIniciales = IDS, sinFetch = false, t0 } = {}) {
     Math, JSON, Error, TypeError, isFinite, Promise,
   };
   ctx.window = ctx;                         // como en el navegador: window === global
+  if (almacen) ctx.localStorage = { getItem: k => (k in almacen ? almacen[k] : null),
+                                    setItem: (k, v) => { almacen[k] = String(v); } };
   ctx.addEventListener = (ev, fn) => dom.document.addEventListener("win:" + ev, fn);
   const win = ctx;
   if (!sinFetch) { ctx.fetch = red.fetch; ctx.AbortController = FakeAbortController; }
@@ -159,7 +162,7 @@ function cierto(c, msg) { if (!c) throw new Error(msg || "condición falsa"); }
     igual(t.e("estado").textContent, "conectado");
     igual(t.e("alt").textContent, "13.0");
     igual(t.e("btnCero").onclick !== null, true, "botón enganchado");
-    igual(t.e("ver").textContent, "pág v7");
+    igual(t.e("ver").textContent, "pág v8");
   });
 
   await prueba("página truncada (sin footer/video): sigue mostrando la altura", async () => {
@@ -435,6 +438,73 @@ function cierto(c, msg) { if (!c) throw new Error(msg || "condición falsa"); }
     const t = montar({ t0: Date.UTC(2026, 11, 30, 3, 5) }); t.dom.disparar("DOMContentLoaded");
     await t.reloj.avanzar(600);
     cierto(/^19\.60°N 99\.05°O · \d\d:\d\d$/.test(t.e("lugarTxt").textContent), t.e("lugarTxt").textContent);
+  });
+
+  // ======================= "¡Lo tengo!" =======================
+  const L0 = { lat: 19.6, lon: -99.05, h: 2240 };
+  const cJup = caso("jupiter", c => c.alt > 30);
+
+  await prueba("¡Lo tengo!: corrige el error del sensor con el planeta centrado", async () => {
+    const t = montar({ t0: cJup.ms }); t.dom.disparar("DOMContentLoaded");
+    const meta = t.win.Astro.posicion("jupiter", cJup.ms, L0).alt;
+    t.red.alt = meta + 2.7;                     // sensor chueco: marca 2.7° de más
+    await t.reloj.avanzar(600); tocar(t, "jupiter"); await t.reloj.avanzar(300);
+    cierto(!t.e("btnLoTengo").className.includes("oculto"), "botón visible");
+    cierto(/BAJA 2\.\d°/.test(t.e("gAlt").textContent), t.e("gAlt").textContent);
+    t.e("btnLoTengo").onclick(); await t.reloj.avanzar(300);
+    igual(t.e("gAlt").textContent, "✓ ALTURA OK");
+    cierto(/calibrado con Júpiter · corrección -2\.7°/.test(t.e("cerostat").innerHTML), t.e("cerostat").innerHTML);
+    cierto(/Calibrado con Júpiter/.test(t.e("gAviso").textContent), t.e("gAviso").textContent);
+    // la corrección se aplica a todo lo que sigue: subir 5° reales => BAJA 5.0
+    t.red.alt += 5; await t.reloj.avanzar(400);
+    cierto(/^▼ BAJA 5\.0°$/.test(t.e("gAlt").textContent), t.e("gAlt").textContent);
+    igual(t.e("alt").textContent, (meta + 5).toFixed(1), "la altura mostrada ya viene corregida");
+  });
+
+  await prueba("¡Lo tengo!: rechaza si el tubo está muy lejos (otro objeto)", async () => {
+    const t = montar({ t0: cJup.ms }); t.dom.disparar("DOMContentLoaded");
+    const meta = t.win.Astro.posicion("jupiter", cJup.ms, L0).alt;
+    t.red.alt = meta + 25; await t.reloj.avanzar(600); tocar(t, "jupiter"); await t.reloj.avanzar(300);
+    t.e("btnLoTengo").onclick(); await t.reloj.avanzar(300);
+    cierto(/No coincide: el tubo está 25° arriba/.test(t.e("gAviso").textContent), t.e("gAviso").textContent);
+    igual(t.e("cerostat").innerHTML, "", "no calibró");
+  });
+
+  await prueba("¡Lo tengo!: oculto sin sensor o bajo el horizonte", async () => {
+    const cSat = caso("saturno", c => c.alt < -20);
+    const t = montar({ t0: cSat.ms }); t.dom.disparar("DOMContentLoaded");
+    await t.reloj.avanzar(600); tocar(t, "saturno"); await t.reloj.avanzar(300);
+    cierto(t.e("btnLoTengo").className.includes("oculto"), "bajo el horizonte");
+    const t2 = montar({ t0: cJup.ms }); t2.dom.disparar("DOMContentLoaded");
+    await t2.reloj.avanzar(600); tocar(t2, "jupiter");
+    t2.red.modo = "caido"; await t2.reloj.avanzar(2500);
+    cierto(t2.e("btnLoTengo").className.includes("oculto"), "sin sensor");
+  });
+
+  await prueba("¡Lo tengo! con azimut: calibra también el azimut => ¡AHÍ ESTÁ!", async () => {
+    const t = montar({ t0: cJup.ms }); t.dom.disparar("DOMContentLoaded");
+    const p = t.win.Astro.posicion("jupiter", cJup.ms, L0);
+    t.red.alt = p.alt - 1.5; t.red.az = (p.az + 7) % 360;   // encoder sin referencia
+    await t.reloj.avanzar(600); tocar(t, "jupiter"); await t.reloj.avanzar(300);
+    cierto(/IZQUIERDA 7°/.test(t.e("gAz").textContent), t.e("gAz").textContent);
+    t.e("btnLoTengo").onclick(); await t.reloj.avanzar(400);
+    igual(t.e("gAlt").textContent, "¡AHÍ ESTÁ!");
+    igual(t.e("az").textContent, p.az.toFixed(1), "azimut mostrado corregido");
+  });
+
+  await prueba("calibración y planeta elegido se guardan en el celular", async () => {
+    const almacen = {};
+    const t = montar({ t0: cJup.ms, almacen }); t.dom.disparar("DOMContentLoaded");
+    const meta = t.win.Astro.posicion("jupiter", cJup.ms, L0).alt;
+    t.red.alt = meta + 2; await t.reloj.avanzar(600); tocar(t, "jupiter"); await t.reloj.avanzar(300);
+    t.e("btnLoTengo").onclick();
+    cierto(/"con":"Júpiter"/.test(almacen.tpx_cal), almacen.tpx_cal);
+    // otra noche: abre la página de nuevo
+    const t2 = montar({ t0: cJup.ms + 60000, almacen }); t2.dom.disparar("DOMContentLoaded");
+    t2.red.alt = meta + 2; await t2.reloj.avanzar(600);
+    cierto(/calibrado con Júpiter/.test(t2.e("cerostat").innerHTML), "se recuerda");
+    igual(t2.e("alt").textContent, meta.toFixed(1), "ya corregida al abrir");
+    igual(almacen.tpx_obj, "jupiter", "recuerda el planeta elegido");
   });
 
   console.log(`\n${pasan} pasan, ${fallan} fallan`);

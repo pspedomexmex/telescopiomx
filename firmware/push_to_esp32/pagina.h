@@ -78,6 +78,7 @@ static const char PAGINA_HTML[] PROGMEM = R"PAGINA(
   .gflecha.ok { color:#ff7a70; }
   .gaz { font-size:16px; margin-top:8px; }
   .gaviso { font-size:13px; color:#ffb000; margin-top:8px; }
+  .lotengo { margin-top:14px; border-color:var(--rojo); font-weight:600; }
   .lugar { font-size:12px; opacity:.7; margin-top:14px; }
   .lugar a { color:var(--rojo); }
   #nosleep { position:fixed; left:-10px; top:-10px; width:1px; height:1px; opacity:0; pointer-events:none; }
@@ -104,7 +105,7 @@ document.addEventListener("DOMContentLoaded", function(){
 // arrow functions): corre hasta en navegadores viejos de Android/iOS.
 (function(){
 "use strict";
-var VERSION = "v7";
+var VERSION = "v8";
 window.__tpxVivo = true;                       // el detector sabe que sí arrancó
 var PERIODO_MS = 200;      // pausa entre lecturas
 var TIMEOUT_MS = 1500;     // corte de UNA lectura (conexión + cuerpo + JSON)
@@ -132,17 +133,45 @@ window.onerror = function(msg){ txt("estado", "error JS: " + msg); cls("estado",
 var CARD = ["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSO","SO","OSO","O","ONO","NO","NNO"];
 function cardinal(az){ return CARD[Math.round(((az % 360) + 360) % 360 / 22.5) % 16]; }
 
-// --------- cero de altura (referencia que pones tú) ---------
-var offsetAlt = 0, altRaw = null;
-function ponerCero(){
-  if (altRaw === null) return;               // sin dato real no hay cero que poner
-  offsetAlt = altRaw; altSensor = 0;
-  html("cerostat", "cero puesto en " + offsetAlt.toFixed(1) + "°" +
+// --------- calibración: cero de altura y "¡Lo tengo!" ---------
+// offsetAlt/offsetAz = lo que marca el sensor MENOS la posición real.
+// - "Poner la altura a cero": tubo nivelado => la real es 0°.
+// - "¡Lo tengo!": planeta centrado => la real es la calculada del planeta
+//   (más exacto: corrige también si el sensor quedó chueco en el tubo).
+// Se guarda en el celular, así no hay que recalibrar cada noche si el
+// sensor no se movió del tubo.
+var offsetAlt = 0, offsetAz = 0, altRaw = null, azRaw = null, calCon = "";
+function guardarCal(){
+  guardar("tpx_cal", JSON.stringify({ alt: offsetAlt, az: offsetAz, con: calCon }));
+}
+function mostrarCal(){
+  if (!calCon){ html("cerostat", ""); return; }
+  var corr = -offsetAlt;                       // lo que se suma a la lectura
+  html("cerostat", (calCon === "nivel" ? "cero puesto" : "calibrado con " + calCon) +
+       " · corrección " + (corr >= 0 ? "+" : "") + corr.toFixed(1) + "°" +
        ' <a id="quitarCero" href="#">quitar</a>');
   var q = $("quitarCero");
-  if (q) q.onclick = function(e){ e.preventDefault(); quitarCero(); };
+  if (q) q.onclick = function(e){ if (e && e.preventDefault) e.preventDefault(); quitarCero(); };
 }
-function quitarCero(){ offsetAlt = 0; if (altRaw !== null) altSensor = altRaw; html("cerostat", ""); }
+function cargarCal(){
+  try {
+    var o = JSON.parse(cargar("tpx_cal"));
+    if (o && isFinite(o.alt) && isFinite(o.az) && typeof o.con === "string"){
+      offsetAlt = o.alt; offsetAz = o.az; calCon = o.con;
+    }
+  } catch(e){}
+}
+function ponerCero(){
+  if (altRaw === null) return;               // sin dato real no hay cero que poner
+  offsetAlt = altRaw; altSensor = 0; calCon = "nivel";
+  guardarCal(); mostrarCal();
+}
+function quitarCero(){
+  offsetAlt = 0; offsetAz = 0; calCon = "";
+  if (altRaw !== null) altSensor = altRaw;
+  if (azRaw !== null) azSensor = azRaw;
+  guardar("tpx_cal", ""); mostrarCal();
+}
 
 // --------- pintar en pantalla ---------
 function pintar(d){
@@ -155,14 +184,15 @@ function pintar(d){
   }
   // ¿hay azimut? (BNO055 lo manda; MPU-6050 pone az_ok:false)
   var azOk = (d.az_ok !== false) && (typeof d.az === "number") && isFinite(d.az);
-  azSensor = azOk ? d.az : null;
+  azRaw = azOk ? d.az : null;
+  azSensor = azOk ? (((d.az - offsetAz) % 360) + 360) % 360 : null;
   if (azOk){
     claseSi("dial", "oculto", false);
     claseSi("azValor", "oculto", false);
     claseSi("card", "espera", false);
-    txt("az", d.az.toFixed(1));
-    txt("card", cardinal(d.az));
-    var ag = $("aguja"); if (ag) ag.setAttribute("transform", "rotate(" + d.az + " 100 100)");
+    txt("az", azSensor.toFixed(1));
+    txt("card", cardinal(azSensor));
+    var ag = $("aguja"); if (ag) ag.setAttribute("transform", "rotate(" + azSensor + " 100 100)");
     claseSi("dial", "apagado", false);
     if (typeof d.cm === "number"){
       html("infoIzq", d.cm >= 3 ? '<span class="pill ok">brújula lista</span>'
@@ -468,6 +498,7 @@ function cargarLugar(){
   return { lat: LUGAR_DEF.lat, lon: LUGAR_DEF.lon, h: LUGAR_DEF.h };
 }
 var lugar = cargarLugar();
+cargarCal();                                    // calibración guardada de otra noche
 var elegido = cargar("tpx_obj");
 var altSensor = null, azSensor = null;  // lo que marca el tubo AHORA (null = sin dato real)
 var ultimaLista = 0;
@@ -521,6 +552,8 @@ function pintarGuia(ahora){
     avisos.push("⚠ Está a " + Math.round(elong) + "° del Sol. NO apuntes con el Sol arriba: daña el ojo.");
 
   if (p.alt < 0){
+    claseSi("btnLoTengo", "oculto", true);
+    if (Date.now() < notaHasta) avisos.unshift(nota);
     txt("gAlt", "BAJO EL HORIZONTE"); cls("gAlt", "gflecha");
     txt("gAz", "ahora no se puede ver");
     claseSi("guia", "listo", false);
@@ -549,6 +582,8 @@ function pintarGuia(ahora){
     txt("gAz", "gira el tubo hacia el " + dirDe(p.az) + " (" + Math.round(p.az) + "°)");
     if (altOk) avisos.push("Altura lista: ahora barre despacio a la izquierda y derecha, sin subir ni bajar, hasta verlo.");
   }
+  claseSi("btnLoTengo", "oculto", altSensor === null);
+  if (Date.now() < notaHasta) avisos.unshift(nota);
   var listo = altOk && azOk;
   if (listo){ txt("gAlt", "¡AHÍ ESTÁ!"); cls("gAlt", "gflecha ok"); }
   claseSi("guia", "listo", listo);
@@ -565,6 +600,31 @@ function actualizarBuscador(){
   } catch(e){
     txt("gAviso", "error del buscador: " + e.message);
   }
+}
+
+// "¡Lo tengo!": el planeta está centrado en el ocular => lo que marca el
+// sensor debería ser la posición calculada. La diferencia es el error del
+// sensor/montaje, y se corrige para todo lo que sigue.
+var DIF_MAX_LOTENGO = 15;   // grados: más que esto casi seguro NO es ese planeta
+var nota = "", notaHasta = 0;
+function avisar(t){ nota = t; notaHasta = Date.now() + 6000; actualizarBuscador(); }
+function loTengo(){
+  if (!elegido || !nombreDe(elegido)) return;
+  if (altRaw === null || altSensor === null){ avisar("Sin lectura del sensor: espera a que diga “conectado”."); return; }
+  var p = Astro.posicion(elegido, Date.now(), lugar);
+  if (p.alt < 0){ avisar(nombreDe(elegido) + " está bajo el horizonte."); return; }
+  var dif = altSensor - p.alt;
+  if (Math.abs(dif) > DIF_MAX_LOTENGO){
+    avisar("No coincide: el tubo está " + Math.abs(dif).toFixed(0) + "° " + (dif > 0 ? "arriba" : "abajo") +
+           " de " + nombreDe(elegido) + ". ¿Seguro que es ese? Centra el planeta y vuelve a tocar.");
+    return;
+  }
+  offsetAlt = altRaw - p.alt; altSensor = p.alt;
+  if (azRaw !== null){ offsetAz = azRaw - p.az; azSensor = p.az; }
+  calCon = nombreDe(elegido);
+  guardarCal(); mostrarCal();
+  avisar("Calibrado con " + calCon + " (" + (dif >= 0 ? "-" : "+") + Math.abs(dif).toFixed(1) +
+         "°). Los siguientes saldrán más precisos.");
 }
 
 function cambiarLugar(){
@@ -587,6 +647,7 @@ function engancharBuscador(){
     while (t && t !== l && !(t.getAttribute && t.getAttribute("data-obj"))) t = t.parentNode;
     if (t && t !== l && t.getAttribute) elegir(t.getAttribute("data-obj"));
   };
+  var lt = $("btnLoTengo"); if (lt) lt.onclick = loTengo;
   var c = $("cambiarLugar");
   if (c) c.onclick = function(e){ if (e && e.preventDefault) e.preventDefault(); cambiarLugar(); };
   ultimaLista = 0; actualizarBuscador();
@@ -595,6 +656,7 @@ function engancharBuscador(){
 // Botón y video se enganchan cuando el DOM existe (y otra vez en "load").
 function enganchar(){
   var b = $("btnCero"); if (b) b.onclick = ponerCero;
+  mostrarCal();
   txt("ver", "pág " + VERSION);
   engancharBuscador();
   mantenerDespierto();
@@ -650,6 +712,7 @@ programar(0);                                  // ARRANCA YA, sin esperar al DOM
         <div class="gflecha" id="gAlt">—</div>
         <div class="gaz" id="gAz"></div>
         <div class="gaviso" id="gAviso"></div>
+        <button id="btnLoTengo" class="btncero lotengo oculto">¡Lo tengo! (está centrado)</button>
       </div>
       <div class="lista" id="lista"></div>
       <div class="lugar"><span id="lugarTxt">—</span> · <a id="cambiarLugar" href="#">cambiar ubicación</a></div>
@@ -659,7 +722,7 @@ programar(0);                                  // ARRANCA YA, sin esperar al DOM
   <footer>
     <span id="infoIzq">—</span>
     <span id="hz">— Hz</span>
-    <span id="ver" class="pill">pág v7</span>
+    <span id="ver" class="pill">pág v8</span>
   </footer>
 
   <!-- Video diminuto, mudo e invisible: mantiene la pantalla despierta en http. -->
